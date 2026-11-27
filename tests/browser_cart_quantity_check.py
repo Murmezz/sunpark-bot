@@ -47,7 +47,7 @@ async def main():
                         await (page.reload() if reload else page.goto(origin + route))
                         await page.locator('#app-shell').wait_for(state='visible')
                         await page.locator('[id^=tg-mock]').evaluate_all("xs=>xs.forEach(e=>e.style.display='none')")
-                        assert await page.title() == 'SunPark' + (' · Клод тест' if route.endswith('claude') else '')
+                        assert await page.title() == 'SunPark' + (' · Разработка' if route.endswith('claude') else '')
                         await page.locator('[data-service=restaurant]').click()
                         await page.locator('#restaurant-menu').click()
 

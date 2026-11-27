@@ -81,6 +81,14 @@ async def main():
                 await page.wait_for_function("()=>document.querySelector('.refined-dock-total strong')?.textContent.replace(/\\D/g,'')==='2200'")
             await page.get_by_role('button',name='Далее · контакты',exact=True).click()
             await page.get_by_role('heading',name='Ваши контакты',exact=True).wait_for()
+            if os.environ.get('SUNPARK_ENTRY') == '/app-claude':
+                phone = page.get_by_label('Телефон', exact=True)
+                await page.get_by_label('Имя', exact=True).fill('Иван')
+                await phone.fill('123')
+                await page.get_by_role('button', name='Проверить бронь', exact=True).click()
+                await page.wait_for_function("() => document.activeElement?.id === 'concept-phone'")
+                assert await phone.get_attribute('aria-describedby') == 'concept-phone-error'
+                assert await page.locator('#concept-phone-error').inner_text()
             await page.get_by_label('Имя',exact=True).fill('Иван')
             await page.get_by_label('Телефон',exact=True).fill('+79001234567')
             await page.get_by_role('button',name='Проверить бронь',exact=True).click()
@@ -93,12 +101,21 @@ async def main():
             await page.get_by_role('heading',name='Отель',exact=True).wait_for()
             await page.get_by_role('button',name='Выбрать даты',exact=True).click()
             await page.get_by_role('heading',name='Даты и гости',exact=True).wait_for()
+            from calendar import monthrange
+            from datetime import timedelta
+            refined = os.environ.get('SUNPARK_ENTRY') == '/app-claude'
+            arrival = bot.day.replace(day=monthrange(bot.day.year, bot.day.month)[1]) if refined else bot.day
             await page.get_by_role('button',name='Дата заезда',exact=True).click()
-            await page.locator(f'[data-date="{bot.day}"]').click()
+            picker = page.locator('#picker-dialog')
+            day = picker.locator(f'[data-date="{arrival}"]')
+            if not await day.count():await picker.get_by_role('button',name='Следующий месяц').click()
+            await day.click()
             await page.get_by_role('button',name='Выбрать дату',exact=True).click()
             await page.get_by_role('button',name='Дата выезда',exact=True).click()
-            from datetime import timedelta
-            await page.locator(f'[data-date="{bot.day+timedelta(days=2)}"]').click()
+            departure = picker.locator(f'[data-date="{arrival+timedelta(days=2)}"]')
+            if not refined and not await departure.count():await picker.get_by_role('button',name='Следующий месяц').click()
+            if refined: assert await picker.get_by_role('button',name='Предыдущий месяц').is_disabled()
+            await departure.click()
             await page.get_by_role('button',name='Выбрать дату',exact=True).click()
             await page.get_by_role('button',name='Показать свободные номера',exact=True).click()
             await page.get_by_role('heading',name='Свободные номера',exact=True).wait_for()

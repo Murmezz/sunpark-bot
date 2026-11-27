@@ -28,7 +28,8 @@
 }
 body { font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 body, button, input, textarea, select, h1, h2, h3, h4, .page-title, .ruled-title,
-.native-title, .calendar-month, .concept-title, .loading-brand, .complex-intro h1 {
+.native-title, .calendar-month, .concept-title, .loading-brand, .complex-intro h1,
+.concept-wheel, .wheel-option, .wheel-colon, .stat-tile > strong, .event-row-title, .event-counts strong {
   font-family: var(--font-ui) !important;
 }
 button, input, textarea, select { letter-spacing: 0; }
@@ -63,6 +64,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .direction-grid .service-card-copy { padding: 13px 12px 15px; gap: 5px; }
 .direction-grid .service-card-copy strong { font-size: 21px; line-height: 1.15; font-weight: 650; color: var(--ink); letter-spacing: -.025em; }
 .direction-grid .service-card-copy > span { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.brand-wordmark {
+  mask-image: url(/app/icons/brand-wordmark.svg);
+  -webkit-mask-image: url(/app/icons/brand-wordmark.svg);
+}
 .home-location { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 .home-location p { font-size: 14px; line-height: 1.6; margin-bottom: 8px; }
 .home-location a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; margin-right: 20px; }
@@ -152,7 +157,7 @@ input, textarea, select, .field-input, #concept-content .field-input, #concept-c
   font-size: 16px; min-height: 54px; line-height: 1.4; padding: 14px; border: 1px solid var(--field-line); border-radius: 14px; background: var(--surface); color: var(--ink);
 }
 input:focus, textarea:focus, select:focus { border-color: var(--green); box-shadow: 0 0 0 2px var(--soft); }
-input[aria-invalid=true] { border-color: var(--danger); }
+input[aria-invalid=true], #concept-content .field-input[aria-invalid=true] { border-color: var(--danger); }
 .field-error, .native-error { color: var(--danger); font-size: 13px; line-height: 1.5; }
 .concept-notice { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); gap: 12px; }
 .concept-notice strong { font-size: 14px; font-weight: 600; }
@@ -176,7 +181,18 @@ input[aria-invalid=true] { border-color: var(--danger); }
 #groups.group-tabs button[aria-pressed=true], #concept-content .group-tabs button[aria-pressed=true], .group-tabs button[aria-pressed=true] {
   border: 0; background: var(--soft); color: var(--ink);
 }
-.menu-back { min-height: 48px; }
+.menu-topline {
+  position: sticky; top: var(--safe-top); z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 48px; background: var(--paper);
+}
+.menu-topline .menu-back { position: static; width: auto; min-height: 48px; }
+.menu-search-shortcut {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  padding-inline: 10px; border-radius: 12px; color: var(--green); font-size: 14px;
+  font-weight: 600; white-space: nowrap;
+}
+.menu-search-shortcut .icon { width: 18px; height: 18px; }
 #categories.category-rail { top: calc(var(--safe-top) + var(--menu-back-height, 48px)); padding-top: 8px; padding-bottom: 12px; margin-bottom: 8px; border: 0; background: var(--paper); }
 .category-chip { min-height: 44px; padding: 10px 15px; border-radius: 999px; font-size: 14px; font-weight: 500; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
 .category-chip[aria-pressed=true] { background: var(--green); border-color: var(--green); color: var(--button-ink); }
@@ -318,7 +334,7 @@ body.chat-typing { --nav-clearance: 0px; }
   .concept-wheel { height: 156px; padding-top: 52px; padding-bottom: 52px; }
 }
 @media (max-height: 560px) {
-  .menu-back, #categories.category-rail { position: static; }
+  #categories.category-rail { position: static; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

@@ -59,22 +59,23 @@ function renderNative(){
   }
 }
 function calendar(root,selected,today,onChange,options={}){
-  const initial=(selected&&selected>=today?selected:today).split('-').map(Number);let year=initial[0],month=initial[1]-1;
+  const earliest = options.minDate && options.minDate > today ? options.minDate : today;
+  const initial=(selected&&selected>=earliest?selected:earliest).split('-').map(Number);let year=initial[0],month=initial[1]-1;
   const wrap=node('div','calendar');root.append(wrap);
   function draw(focusDate){
     wrap.replaceChildren();const head=node('div','calendar-heading');
-    const prev=button('','icon-button',()=>{if(month===0){month=11;year--;}else month--;changeMonth();});prev.append(icon('arrow-left'));prev.setAttribute('aria-label','Предыдущий месяц');prev.disabled=dayISO(year,month,1)<=today.slice(0,7)+'-01';
+    const prev=button('','icon-button',()=>{if(month===0){month=11;year--;}else month--;changeMonth();});prev.append(icon('arrow-left'));prev.setAttribute('aria-label','Предыдущий месяц');prev.disabled=dayISO(year,month,1)<=earliest.slice(0,7)+'-01';
     const next=button('','icon-button',()=>{if(month===11){month=0;year++;}else month++;changeMonth();});next.append(icon('arrow-right'));next.setAttribute('aria-label','Следующий месяц');
     const label=node('h2','calendar-month',displayDate(dayISO(year,month,1),{month:'long',year:'numeric'}).replace(/\s*г\.$/,''));label.id='calendar-month-label';head.append(prev,label,next);wrap.append(head);
     const days=node('div','calendar-weekdays');for(const name of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'])days.append(node('span','',name));days.setAttribute('aria-hidden','true');wrap.append(days);
     const grid=node('div','calendar-days');grid.setAttribute('role','group');grid.setAttribute('aria-label',label.textContent);
-    const offset=(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7,count=new Date(Date.UTC(year,month+1,0)).getUTCDate();const tabDate=focusDate||([selected,today].find(d=>d&&d.slice(0,7)===dayISO(year,month,1).slice(0,7)))||dayISO(year,month,1);
+    const offset=(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7,count=new Date(Date.UTC(year,month+1,0)).getUTCDate();const tabDate=focusDate||([selected,earliest].find(d=>d&&d>=earliest&&d.slice(0,7)===dayISO(year,month,1).slice(0,7)))||dayISO(year,month,1);
     for(let i=0;i<offset;i++){const blank=node('span','calendar-blank');blank.setAttribute('aria-hidden','true');grid.append(blank);}
     for(let day=1;day<=count;day++){
       const iso=dayISO(year,month,day),b=button(String(day),'calendar-day',()=>{selected=iso;onChange(iso);draw(iso);});
-      b.dataset.date=iso;b.disabled=iso<today||(options.available&&!options.available.has(iso));b.setAttribute('aria-label',displayDate(iso,{weekday:'long',day:'numeric',month:'long',year:'numeric'}));b.setAttribute('aria-pressed',String(iso===selected));if(iso===today)b.setAttribute('aria-current','date');
+      b.dataset.date=iso;b.disabled=iso<earliest||(options.available&&!options.available.has(iso));b.setAttribute('aria-label',displayDate(iso,{weekday:'long',day:'numeric',month:'long',year:'numeric'}));b.setAttribute('aria-pressed',String(iso===selected));if(iso===today)b.setAttribute('aria-current','date');
       b.tabIndex=iso===tabDate?0:-1;
-      b.addEventListener('keydown',event=>{const deltas={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};if(!(event.key in deltas))return;event.preventDefault();const date=new Date(iso+'T12:00Z');date.setUTCDate(date.getUTCDate()+deltas[event.key]);const target=date.toISOString().slice(0,10);if(target<today)return;year=date.getUTCFullYear();month=date.getUTCMonth();draw(target);});grid.append(b);
+      b.addEventListener('keydown',event=>{const deltas={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};if(!(event.key in deltas))return;event.preventDefault();const date=new Date(iso+'T12:00Z');date.setUTCDate(date.getUTCDate()+deltas[event.key]);const target=date.toISOString().slice(0,10);if(target<earliest)return;year=date.getUTCFullYear();month=date.getUTCMonth();draw(target);});grid.append(b);
     }
     wrap.append(grid);if(focusDate)wrap.querySelector(`[data-date="${focusDate}"]`)?.focus({preventScroll:true});
   }

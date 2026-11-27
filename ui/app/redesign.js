@@ -10,6 +10,36 @@ function scrollPage(top = 0) {
   else window.scrollTo(0, top);
 }
 
+function setupMenuHeader() {
+  const back = $('back-to-sections');
+  const search = $('search');
+  const header = node('div', 'menu-topline');
+  back.before(header);
+  const shortcut = button('', 'menu-search-shortcut', () => {
+    scrollPage();
+    search.focus({ preventScroll: true });
+  });
+  shortcut.append(icon('magnifying-glass'), node('span', '', 'К поиску'));
+  shortcut.hidden = true;
+  header.append(back, shortcut);
+
+  function update() {
+    if (!$('menu-view').hidden) {
+      const searchAboveHeader = search.getBoundingClientRect().bottom <= header.getBoundingClientRect().bottom;
+      shortcut.hidden = !searchAboveHeader;
+    }
+  }
+
+  appScroll.addEventListener('scroll', update, { passive: true });
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      const height = header.getBoundingClientRect().height;
+      if (height) document.documentElement.style.setProperty('--menu-back-height', height + 'px');
+      update();
+    }).observe(header);
+  }
+}
+
 function containVerticalGestures() {
   let gesture;
   for (const type of ['touchend', 'touchcancel']) {
@@ -106,11 +136,7 @@ if(refinedDesign){
   containVerticalGestures();
   // Keep page scrolling inside the Mini App instead of dragging its host sheet.
   try{if(tg?.isVersionAtLeast?.('7.7')&&typeof tg.disableVerticalSwipes==='function')tg.disableVerticalSwipes();}catch(_){}
-  const menuBack=$('back-to-sections');
-  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
-    const height=Math.ceil(menuBack.getBoundingClientRect().height);
-    if(height)document.documentElement.style.setProperty('--menu-back-height',height+'px');
-  }).observe(menuBack);
+  setupMenuHeader();
   const sheetActions=node('div','dish-actions');sheetActions.append($('dish-quantity'),$('dish-add'),$('dish-remove'));dialog.append(sheetActions);
   const cartActions=node('div','cart-actions');cartActions.id='refined-cart-actions';cartActions.hidden=true;
   cartActions.append(...['preorder-checkout','cart-clear','cart-clear-confirm'].map($).filter(Boolean));$('cart-view').append(cartActions);

@@ -125,6 +125,13 @@ async def main():
                 if not baseline:
                     await check_scroll_edges(page.locator('#menu-view'))
                     if engine=='chromium' and width==393:await check_native_swipe(page, context)
+                    await scroll_content(page, 650)
+                    shortcut = page.get_by_role('button', name='К поиску', exact=True)
+                    await expect(shortcut).to_be_visible()
+                    await shortcut.tap()
+                    await expect(page.locator('#search')).to_be_focused()
+                    await expect(shortcut).to_be_hidden()
+                    await page.locator('#search').blur()
                     await scroll_content(page, 400)
                     menu_top=await page.locator('#app-scroll').evaluate('e => e.scrollTop')
                     await page.locator('#cart-launcher').tap();await page.locator('#cart-back').tap()
