@@ -56,6 +56,7 @@ async def verify_home(page):
 
 
 async def assert_cards(cards, heading, secondary):
+    await cards.nth(1).wait_for(state='visible')
     metrics = await cards.evaluate_all('''(cards, [heading, secondary]) => {
         const a = cards[0], b = cards[1];
         const first = a.getBoundingClientRect(), second = b.getBoundingClientRect();
