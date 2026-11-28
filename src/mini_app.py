@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlparse
 from menu_preview import preview_catalog, read_preview_body
 from mini_app_auth import authenticate_app
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_LOGO, APP_ICONS
-from mini_app_claude import CLAUDE_HTML, CLAUDE_STYLE
+from mini_app_claude import CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, VERSIONED_ASSETS
 from app_workflows import AppWorkflowsMixin, WorkflowError
 from services import service_catalog
 
@@ -371,7 +371,11 @@ class MiniAppMixin(AppWorkflowsMixin):
             if str(request.method) != "GET":
                 return respond({"error": "Method not allowed"}, 405)
             assets = {"/app": (APP_HTML, "text/html; charset=utf-8"), "/app/style.css": (APP_CSS, "text/css; charset=utf-8"), "/app/app.js": (APP_JS, "application/javascript; charset=utf-8"), "/app/logo.svg": (APP_LOGO, "image/svg+xml; charset=utf-8")}
-            assets.update({"/app-claude": (CLAUDE_HTML, "text/html; charset=utf-8"), "/app-claude/style.css": (CLAUDE_STYLE, "text/css; charset=utf-8")})
+            assets.update({
+                '/app-claude': (CLAUDE_HTML, 'text/html; charset=utf-8'),
+                '/app-claude/style.css': (CLAUDE_STYLE, 'text/css; charset=utf-8'),
+                '/app-claude/leaf.webp': (CLAUDE_LEAF, 'image/webp'),
+            })
             if path.startswith("/app/icons/"):
                 name = path.rsplit("/", 1)[-1].removesuffix(".svg")
                 if name in APP_ICONS:
@@ -379,6 +383,10 @@ class MiniAppMixin(AppWorkflowsMixin):
             asset = assets.get(path)
             if not asset:
                 return respond({"error": "Not found"}, 404)
+            if path in VERSIONED_ASSETS and parse_qsl(parsed.query) == [('v', VERSIONED_ASSETS[path])]:
+                headers['cache-control'] = 'public, max-age=31536000, immutable'
+            elif path.startswith('/app/icons/') and not parsed.query:
+                headers['cache-control'] = 'public, max-age=86400'
             headers["content-type"] = asset[1]
             headers["content-security-policy"] = "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob: https://sunparkspb.ru; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org"
             return Response(asset[0], headers=headers)

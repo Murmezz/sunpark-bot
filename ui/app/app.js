@@ -3,6 +3,9 @@
   const $ = id => document.getElementById(id);
   const tg = window.Telegram?.WebApp;
   const refinedDesign=document.body.dataset.design==='refresh-20261120';
+  const nativeBackAvailable = refinedDesign && tg?.isVersionAtLeast?.('6.1') &&
+    typeof tg.BackButton?.onClick === 'function' && typeof tg.BackButton?.show === 'function';
+  document.body.classList.toggle('has-native-back', !!nativeBackAvailable);
   const sessionLaunch=new URLSearchParams(tg?.initData||'').get('hash')||'';
   let appSession='',authExpired=false;
   try{const saved=JSON.parse(sessionStorage.getItem('sunpark:session:v1')||'null');if(saved?.launch===sessionLaunch&&typeof saved.token==='string')appSession=saved.token;}catch(_){}
@@ -49,7 +52,11 @@
     return ({'ЕДА':'Еда','НАПИТКИ':'Напитки','АЛКОГОЛЬ':'Бар','БАР':'Бар','СЕЗОННОЕ МЕНЮ':'Сезонное'})[normalized] || title;
   }
   function updateBackButton() {
-    try { if(dialog.open || $('picker-dialog').open || cartOpen || appView!=='home') tg?.BackButton.show(); else tg?.BackButton.hide(); } catch (_) {}
+    try {
+      const canGoBack = dialog.open || $('picker-dialog').open || cartOpen || appView !== 'home';
+      if (canGoBack && (!refinedDesign || nativeBackAvailable)) tg?.BackButton.show();
+      else tg?.BackButton.hide();
+    } catch (_) {}
   }
   function toast(message) {
     clearTimeout(toastTimer); $('cart-toast').textContent=message; $('cart-toast').hidden=false;
@@ -547,7 +554,9 @@
     const food=catalog.groups.findIndex(g=>groupName(g.title)==='Еда');
     if(food>=0)groupIndex=food;
     catalog.categories.forEach(category=>category.items.forEach(item=>products.set(item.id,{item,category})));
-    restoreCart();renderHub();renderHome();renderMore();$('app-shell').hidden=false;$('app-nav').hidden=false;$('status').textContent='';setView('home');
+    restoreCart();
+    if (!refinedDesign) renderHub();
+    renderHome();renderMore();$('app-shell').hidden=false;$('app-nav').hidden=false;$('status').textContent='';setView('home');
   }
   load().catch(error=>{$('app-shell').hidden=true;$('app-nav').hidden=true;$('cart-launcher').hidden=true;if(error.status===401)renderSessionRecovery($('status'),error);else $('status').textContent=error.message;});
 })();

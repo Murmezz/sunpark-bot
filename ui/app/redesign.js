@@ -21,7 +21,9 @@ function setupMenuHeader() {
   });
   shortcut.append(icon('magnifying-glass'), node('span', '', 'К поиску'));
   shortcut.hidden = true;
-  header.append(back, shortcut);
+  header.append(back);
+  if (nativeBackAvailable) header.append($('menu-hub').querySelector('.page-title'));
+  header.append(shortcut);
 
   function update() {
     if (!$('menu-view').hidden) {

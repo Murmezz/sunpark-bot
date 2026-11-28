@@ -9,6 +9,7 @@
   --green: #335d43; --button-ink: #f7faed; --line: #d0dacc; --soft: #e8efe2;
   --accent: #46704e; --surface: #ffffff; --surface-alt: #edf3e7; --field-line: #7d927e;
   --danger: #b23b2b; --warning: #80530e; --warning-bg: #fff0cf;
+  --card-gap: 12px;
   --nav-height: 72px; --nav-clearance: var(--nav-outer-height, calc(var(--nav-height) + var(--safe-bottom)));
   background: var(--paper); color: var(--body-ink); font-family: var(--font-ui);
 }
@@ -26,6 +27,11 @@
   --accent: #b9d99a; --surface: #172e22; --surface-alt: #1e3b2b; --field-line: #75917d;
   --danger: #ffb29e; --warning: #f2ce82; --warning-bg: #4a391e;
 }
+/* Keep ordinary text at one contrast level in each theme. */
+:root, :root[data-theme=dark], :root:not([data-theme]) {
+  --body-ink: var(--ink);
+  --muted: var(--ink);
+}
 body { font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 body, button, input, textarea, select, h1, h2, h3, h4, .page-title, .ruled-title,
 .native-title, .calendar-month, .concept-title, .loading-brand, .complex-intro h1,
@@ -42,6 +48,9 @@ h1, h2, h3, .page-title, .native-title, .concept-title { color: var(--ink); lett
 .concept-hint, .native-hint, .catalog-hint, .cart-order-note { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .back-link, .view-back .back-link { min-height: 44px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .view-back { padding-bottom: 2px; }
+.has-native-back :is(#view-back, #concept-back, #cart-back, #back-to-sections, #flow-back, #chat-back, .service-topline .back-link) {
+  display: none;
+}
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 3px solid var(--green); outline-offset: 3px;
 }
@@ -58,7 +67,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* Discovery: generous photographs, clear labels, one compact location block. */
 .home-services h2, #home-services-title { font-size: clamp(23px, 6.4vw, 27px); line-height: 1.25; font-weight: 650; margin: 0 0 16px; }
 .complex-intro p { color: var(--muted); font-size: 14px; line-height: 1.5; }
-.direction-grid { gap: 12px; }
+.direction-grid { gap: var(--card-gap); }
 .direction-grid .service-card { border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: none; }
 .direction-grid .service-thumbnail { height: clamp(96px, calc((var(--viewport-height) - var(--safe-top) - var(--nav-clearance) - 380px) / 2), 146px); }
 .direction-grid .service-card-copy { padding: 13px 12px 15px; gap: 5px; }
@@ -80,7 +89,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .restaurant-menu-link .restaurant-menu-copy strong { font-size: 18px; font-weight: 650; color: inherit; }
 .restaurant-menu-link .restaurant-menu-copy > span { font-size: 13px; color: inherit; opacity: .85; }
 .restaurant-menu-link > .icon { color: inherit; }
-.concept-choice { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 10px 12px; width: 100%; padding: 15px; margin: 10px 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.concept-choice { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 10px 12px; width: 100%; padding: 15px; margin: 0 0 var(--card-gap); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .concept-choice > .icon { width: 22px; height: 22px; grid-row: 1 / 3; align-self: start; margin-top: 2px; color: var(--muted); }
 .concept-choice strong { font-size: 16px; line-height: 1.4; font-weight: 600; }
 .concept-choice small { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 5px; }
@@ -162,7 +171,7 @@ input[aria-invalid=true], #concept-content .field-input[aria-invalid=true] { bor
 .concept-notice { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); gap: 12px; }
 .concept-notice strong { font-size: 14px; font-weight: 600; }
 .concept-notice p { font-size: 13px; line-height: 1.55; color: var(--muted); }
-.concept-room { padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); margin: 18px 0; }
+.concept-room { padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); margin: 0 0 var(--card-gap); }
 .concept-room h2 { font-size: 22px; margin: 0 0 12px; }
 .concept-room .primary-button { font-size: 16px; }
 .concept-room .concept-total { margin: 20px 0; }
@@ -187,18 +196,19 @@ input[aria-invalid=true], #concept-content .field-input[aria-invalid=true] { bor
   min-height: 48px; background: var(--paper);
 }
 .menu-topline .menu-back { position: static; width: auto; min-height: 48px; }
+.menu-topline > .page-title { min-width: 0; margin: 0; font-size: clamp(18px, 5.25vw, 24px); }
 .menu-search-shortcut {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
   padding-inline: 10px; border-radius: 12px; color: var(--green); font-size: 14px;
   font-weight: 600; white-space: nowrap;
 }
 .menu-search-shortcut .icon { width: 18px; height: 18px; }
-#categories.category-rail { top: calc(var(--safe-top) + var(--menu-back-height, 48px)); padding-top: 8px; padding-bottom: 12px; margin-bottom: 8px; border: 0; background: var(--paper); }
+#categories.category-rail { top: calc(var(--safe-top) + var(--menu-back-height, 48px)); gap: var(--card-gap); padding-top: 8px; padding-bottom: var(--card-gap); margin-bottom: 0; border: 0; background: var(--paper); }
 .category-chip { min-height: 44px; padding: 10px 15px; border-radius: 999px; font-size: 14px; font-weight: 500; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
 .category-chip[aria-pressed=true] { background: var(--green); border-color: var(--green); color: var(--button-ink); }
 #catalog-view:not(.is-searching) > #section-title { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #catalog-view.is-searching > #section-title { font-size: 21px; margin: 20px 0 12px; }
-.items { display: grid; gap: 12px; padding-top: 4px; }
+.items { display: grid; gap: var(--card-gap); padding-top: 0; }
 .items .subsection { font-size: 18px; font-weight: 600; margin: 12px 0 0; }
 .items .item-row {
   display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 16px;
@@ -255,7 +265,7 @@ dialog h3 { font-size: 16px; font-weight: 600; }
 .calendar-weekdays { color: var(--muted); }
 
 /* Plans, receipts, staff tables and messaging use semantic status colours. */
-.concept-order { padding: 18px; margin: 14px 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.concept-order { padding: 18px; margin: 0 0 var(--card-gap); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .concept-order > div { align-items: start; gap: 12px; }
 .concept-order > div > strong { font-size: 21px; font-weight: 650; }
 .concept-order p { font-size: 15px; font-weight: 500; margin: 12px 0 7px; }
@@ -271,7 +281,7 @@ dialog h3 { font-size: 16px; font-weight: 600; }
 .concept-empty p { font-size: 14px; line-height: 1.6; color: var(--muted); }
 .concept-qr { width: min(100%, 300px); padding: 20px; border-radius: 20px; margin: 28px auto 20px; }
 .concept-code { font-size: 25px; font-weight: 600; letter-spacing: 2px; }
-.concept-tables { grid-template-columns: repeat(auto-fit, minmax(110px,1fr)); gap: 12px; }
+.concept-tables { grid-template-columns: repeat(auto-fit, minmax(110px,1fr)); gap: var(--card-gap); }
 .concept-table { min-height: 104px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .concept-table strong { font-size: 22px; }
 .concept-table small { font-size: 12px; }
@@ -311,7 +321,6 @@ body.chat-typing { --nav-clearance: 0px; }
 .loading-line { background: var(--soft); border-radius: 12px; }
 
 @media (max-width: 360px) {
-  .direction-grid { gap: 10px; }
   .direction-grid .service-card-copy { padding: 11px 10px 13px; }
   .direction-grid .service-card-copy strong { font-size: 19px; }
   .direction-grid .service-card-copy > span { font-size: 12px; }
