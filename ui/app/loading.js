@@ -40,7 +40,7 @@ function finishBoot(){
   const status=$('status');status.setAttribute('aria-busy','false');
   status.classList.add('boot-complete');status.setAttribute('aria-hidden','true');
   const remove=()=>{status.hidden=true;status.replaceChildren();status.removeAttribute('data-loading');status.classList.remove('boot-complete');status.removeAttribute('aria-hidden');};
-  if(reducedMotion?.matches)remove();else setTimeout(remove,200);
+  if(refinedDesign||reducedMotion?.matches)remove();else setTimeout(remove,200);
 }
 function showBoot(){
   const status=$('status');status.hidden=false;status.classList.remove('boot-complete');status.removeAttribute('aria-hidden');

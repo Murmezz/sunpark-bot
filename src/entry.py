@@ -222,7 +222,7 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
         except Exception:
             pass
 
-    async def config(self):
+    async def ensure_bot_schema(self):
         await self.event_init()
         await self.db_run("CREATE TABLE IF NOT EXISTS manager_states (user_id INTEGER PRIMARY KEY, action TEXT NOT NULL)")
         await self.db_run(
@@ -251,8 +251,20 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
         await self.db_run("CREATE UNIQUE INDEX IF NOT EXISTS admin_broadcast_request_key_idx ON admin_broadcasts(request_key) WHERE request_key <> ''")
         await self.db_run("CREATE INDEX IF NOT EXISTS admin_broadcast_status_idx ON admin_broadcasts(status,id)")
         await self.db_run("CREATE INDEX IF NOT EXISTS admin_broadcast_delivery_status_idx ON admin_broadcast_deliveries(broadcast_id,status)")
+
+    async def config(self):
         rows = await self.db_all("SELECT key,value FROM config")
-        cfg = {str(r.key): r.value for r in rows.results}
+        cfg = {str(row.key): row.value for row in rows.results}
+        # Bump after changing the preparation above. Publish only after all DDL succeeds.
+        schema_key, schema_version = 'bot_schema_version', '1'
+        if cfg.get(schema_key) != schema_version:
+            await self.ensure_bot_schema()
+            await self.db_run(
+                "INSERT INTO config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                schema_key, schema_version,
+            )
+            rows = await self.db_all("SELECT key,value FROM config")
+            cfg = {str(row.key): row.value for row in rows.results}
         if not cfg.get("menu"):
             return {}, [], "", cfg
         try:

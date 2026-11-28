@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from test_mini_app import AppHarness, app_request
 from test_menu_preview import FakeResponse
-from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_ICONS, APP_LEGACY_FONT_CSS_LENGTH
-from mini_app_claude import CLAUDE_HTML, CLAUDE_STYLE, CLAUDE_EXTRA_CSS
+from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_ICONS
+from mini_app_claude import CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, VERSIONED_ASSETS
 
 
 class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
@@ -16,12 +16,12 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
             return await AppHarness().mini_app_http(app_request(path=path, method=method))
 
     async def test_variant_shares_logic_and_opts_into_refined_presentation(self):
-        expected = APP_HTML.replace('/app/style.css', '/app-claude/style.css').replace(
-            '<title>SunPark</title>', '<title>SunPark · Разработка</title>').replace('/app/logo.svg', '/app/icons/brand-wordmark.svg').replace('<body>', '<body data-design="refresh-20261120">', 1)
         response = await self.request('/app-claude')
-        self.assertEqual((response.status, response.body), (200, expected))
-        self.assertEqual(response.body, CLAUDE_HTML)
-        self.assertIn('/app/app.js', response.body)
+        self.assertEqual((response.status, response.body), (200, CLAUDE_HTML))
+        self.assertIn('<title>SunPark · Разработка</title>', response.body)
+        self.assertIn('<body data-design="refresh-20261120">', response.body)
+        self.assertNotIn('data:image/webp', response.body)
+        self.assertLess(len(response.body), 20000)
         self.assertEqual((await self.request('/app')).body, APP_HTML)
         self.assertEqual((await self.request('/app/style.css')).body, APP_CSS)
         self.assertEqual((await self.request('/app/app.js')).body, APP_JS)
@@ -34,14 +34,27 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
             response = await self.request(path)
             self.assertEqual((response.status, response.body), (200, body))
             self.assertTrue(response.headers['content-type'].startswith(mime))
-            for header in ('cache-control', 'content-security-policy', 'x-content-type-options', 'referrer-policy'):
+            for header in ('content-security-policy', 'x-content-type-options', 'referrer-policy'):
                 self.assertEqual(response.headers[header], original.headers[header])
-        self.assertEqual(CLAUDE_STYLE, APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + '\n' + CLAUDE_EXTRA_CSS)
         self.assertEqual(CLAUDE_STYLE.count('@font-face'), 1)
+
+    async def test_versioned_assets_can_be_reused_on_the_next_launch(self):
+        bodies = {'/app-claude/style.css': CLAUDE_STYLE, '/app/app.js': APP_JS,
+                  '/app-claude/leaf.webp': CLAUDE_LEAF, '/app/icons/brand-wordmark.svg': APP_ICONS['brand-wordmark']}
+        for path, version in VERSIONED_ASSETS.items():
+            url = f'{path}?v={version}'
+            self.assertIn(url, CLAUDE_HTML)
+            response = await self.request(url)
+            self.assertEqual((response.status, response.body), (200, bodies[path]))
+            self.assertEqual(response.headers['cache-control'], 'public, max-age=31536000, immutable')
+            self.assertEqual((await self.request(f'{path}?v=old')).headers['cache-control'], 'no-store')
+        self.assertEqual((await self.request('/app-claude')).headers['cache-control'], 'no-store')
 
     async def test_variant_does_not_add_an_api_or_shared_asset_copy(self):
         self.assertEqual((await self.request('/app-claude', 'POST')).status, 405)
         self.assertEqual((await self.request('/app-claude/missing')).status, 404)
         self.assertEqual((await self.request('/app-claude/app.js')).status, 404)
-        self.assertEqual((await self.request('/api/app', 'POST')).status, 401)
+        unauthorized = await self.request('/api/app', 'POST')
+        self.assertEqual(unauthorized.status, 401)
+        self.assertEqual(unauthorized.headers['cache-control'], 'no-store')
         self.assertIsNone(await self.request('/app-claude-other'))

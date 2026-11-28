@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 ARTIFACTS=ROOT/'artifacts'
 
 
-def telegram_mock(mode='modern'):
+def telegram_mock(mode='modern', *, native_back=False):
     mock=(ROOT/'.agents/skills/telegram-webapps/assets/miniapp-mock.js').read_text()
     mock+='\nwindow.Telegram.WebApp.initData='+json.dumps(signed())+';'
     mock+='''
@@ -27,6 +27,9 @@ sdk.openLink=url=>window.__links.push(url);sdk.close=()=>window.__closed++;
 sdk.expand=()=>window.__expandCalls++;
 sdk.requestFullscreen=()=>{window.__fullscreenRequests++;sdk.isFullscreen=true;window.__chromeEmit('fullscreenChanged');};
 '''
+    if not native_back:
+        # Browser exercises use the web back controls unless specifically testing Telegram's.
+        mock+="const supportsVersion=sdk.isVersionAtLeast.bind(sdk);sdk.isVersionAtLeast=version=>version!=='6.1'&&supportsVersion(version);"
     if mode=='old':mock+="sdk.isVersionAtLeast=()=>false;"
     if mode=='unsupported':mock+="sdk.requestFullscreen=()=>{window.__fullscreenRequests++;window.__chromeEmit('fullscreenFailed',{error:'UNSUPPORTED'});};"
     return mock

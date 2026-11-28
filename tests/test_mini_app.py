@@ -61,6 +61,14 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.config()
         self.sequence=0
 
+    async def test_prepared_schema_reads_fresh_config_without_running_ddl(self):
+        self.bot.db.execute("UPDATE config SET value='2' WHERE key='manager_ids'")
+        statements = []
+        self.bot.db.set_trace_callback(statements.append)
+        _, _, _, cfg = await self.bot.config()
+        self.assertEqual(cfg['manager_ids'], '2')
+        self.assertEqual(statements, ['SELECT key,value FROM config'])
+
     async def call(self,operation,uid=1,**data):
         self.sequence+=1
         payload={'operation':operation,'init_data':signed(uid),'request_key':f'test-request-{self.sequence:010d}',**data}

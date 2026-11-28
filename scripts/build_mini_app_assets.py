@@ -14,6 +14,7 @@ html=(ui/'index.html').read_text().replace('__HERO_DATA_URL__',data_url(assets/'
 redesign_css=re.sub(r'__ASSET_([^_]+)__',lambda match:data_url(assets/match[1]),(ui/'redesign.css').read_text())
 result='# Generated from ui/app; assets contain no account data or credentials.\n'
 result+=f'APP_LEGACY_FONT_CSS_LENGTH = {len(fonts)}\n'
+result+=f"APP_REDESIGN_LEAF_B64 = {base64.b64encode((assets/'monstera-mobile.webp').read_bytes()).decode()!r}\n"
 for name,content in [('APP_HTML',html),('APP_CSS',css),('APP_JS',(ui/'qrcode.js').read_text()+'\n'+(ui/'app.js').read_text().replace('// __REDESIGN__',(ui/'redesign.js').read_text()).replace('// __LOADING__',(ui/'loading.js').read_text()).replace('// __WORKFLOWS__',(ui/'workflows.js').read_text()).replace('// __SERVICES__',(ui/'services.js').read_text()).replace('// __CONCEPT__',(ui/'concept.js').read_text())),('APP_LOGO',(assets/'sunpark-logo.svg').read_text()),('APP_ICONS',{p.stem:p.read_text() for p in assets.glob('*.svg') if p.stem!='sunpark-logo'}),('APP_REDESIGN_CSS',redesign_css)]:
     result+=name+' = '+repr(content)+'\n'
 (root/'src'/'mini_app_assets.py').write_text(result)
