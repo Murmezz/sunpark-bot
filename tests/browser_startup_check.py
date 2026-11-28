@@ -4,6 +4,7 @@ from collections import Counter
 from http.server import ThreadingHTTPServer
 import os
 import threading
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
@@ -23,7 +24,6 @@ class StartupHandler(fixture.Handler):
             content = telegram_mock(native_back=True) + '''
                 sdk.safeAreaInset={top:32,bottom:16,left:0,right:0};
                 sdk.contentSafeAreaInset={top:56,bottom:0,left:0,right:0};
-                document.documentElement.classList.add('fixture-telegram');
             '''
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript')
@@ -74,11 +74,22 @@ async def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/app-claude'
     engine = os.environ.get('SUNPARK_BROWSER', 'chromium')
+    # A persistent profile lets WebKit retain the HTTP cache between page lifetimes.
+    with TemporaryDirectory(prefix='sunpark-browser-') as profile:
+        await run_browser(profile, engine, url)
+    server.shutdown()
+
+
+async def run_browser(profile, engine, url):
     async with async_playwright() as playwright:
-        browser = await (playwright.webkit.launch(headless=True) if engine == 'webkit' else
-                         playwright.chromium.launch(executable_path='/usr/bin/chromium', headless=True,
-                                                    args=['--host-resolver-rules=MAP sunparkspb.ru ~NOTFOUND']))
-        context = await browser.new_context(viewport={'width': 360, 'height': 800}, is_mobile=True, has_touch=True)
+        launch_args = {} if engine == 'webkit' else {
+            'executable_path': '/usr/bin/chromium',
+            'args': ['--host-resolver-rules=MAP sunparkspb.ru ~NOTFOUND'],
+        }
+        context = await getattr(playwright, engine).launch_persistent_context(
+            profile, headless=True, viewport={'width': 360, 'height': 800},
+            is_mobile=True, has_touch=True, **launch_args,
+        )
         page = await context.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -120,14 +131,12 @@ async def main():
         before = StartupHandler.requests.copy()
         await warm_page.goto(url, wait_until='domcontentloaded')
         await verify_home(warm_page)
-        if engine == 'chromium':
-            assert all(StartupHandler.requests[path] == before[path] for path in VERSIONED_ASSETS), StartupHandler.requests
+        assert all(StartupHandler.requests[path] == before[path] for path in VERSIONED_ASSETS), StartupHandler.requests
         assert StartupHandler.requests['/api/app'] == before['/api/app'] + 1
         await warm_page.locator('[data-service=restaurant]').click()
         await expect(warm_page.locator('#cart-badge')).to_have_text('2')
         print(engine, 'native back, text, 12px gaps, warm launch and cart persistence passed')
-        await browser.close()
-    server.shutdown()
+        await context.close()
 
 
 if __name__ == '__main__':
