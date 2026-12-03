@@ -49,7 +49,7 @@ function renderServiceLinks() {
   for(const service of [...(catalog.services?.items||[])].sort((a,b)=>['wave','wake','hotel','restaurant'].indexOf(a.id)-['wave','wake','hotel','restaurant'].indexOf(b.id))) {
     const b=node('button','service-card');b.type='button';b.dataset.service=service.id;
     const image=node('span','service-thumbnail');image.append(serviceImage(service.photos[0],'',true));
-    const copy=node('span','service-card-copy');copy.append(node('strong','',service.title),node('span','',({hotel:'Номера с завтраком',restaurant:'Меню и предзаказ'})[service.id]||service.subtitle));
+    const copy=node('span','service-card-copy');copy.append(node('strong','',service.title),node('span','',({hotel:'Номера с завтраком',restaurant:'Меню ресторана'})[service.id]||service.subtitle));
     b.append(image,copy);b.addEventListener('click',()=>openService(service.id,'home'));root.append(b);
   }
 }
@@ -75,7 +75,7 @@ function openService(id,origin=serviceOrigin){
   if(service.notice&&id!=='restaurant')root.append(node('p','service-note',service.notice));
   if(id==='restaurant'){
     const actions=node('div','restaurant-actions');actions.setAttribute('role','group');actions.setAttribute('aria-label','Действия ресторана');
-    const menu=button('','restaurant-menu-link',goMenu),copy=node('span','restaurant-menu-copy');menu.id='restaurant-menu';copy.append(node('strong','','Меню и предзаказ'),node('span','','Полная оплата · QR при посадке'));menu.append(icon('fork-knife'),copy,icon('arrow-right'));actions.append(menu);
+    const menu=button('','restaurant-menu-link',goMenu),copy=node('span','restaurant-menu-copy');menu.id='restaurant-menu';copy.append(node('strong','','Открыть меню'),node('span','','Еда, напитки и бар'));menu.append(icon('fork-knife'),copy,icon('arrow-right'));actions.append(menu);
     const requests=node('div','restaurant-requests');
     for(const [label,name,screen,buttonId] of [['Провести банкет','users-three','banquet','restaurant-banquet']]){const b=button('','restaurant-request',()=>openNative(screen,{},true));b.id=buttonId;b.append(icon(name),node('span','',label));requests.append(b);}
     actions.append(requests);root.append(actions);

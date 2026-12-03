@@ -124,6 +124,7 @@
     $('cart-launcher').hidden=!showLauncher;document.body.classList.toggle('has-cart',!!showLauncher);
     $('cart-badge').textContent=total.quantity; $('cart-badge').hidden=!total.quantity;
     $('cart-launcher-total').textContent=totalText(total);
+    $('cart-view').querySelector('.cart-order-note').hidden=!cart.size;
     if(refinedDesign && !cartOpen) {
       if(appView==='menu')updateMenuQuantities();
       if(dialog.open)updateDishAction();
@@ -177,7 +178,12 @@
     $('dish-add').disabled=!option||!line&&currentDish.item.available===false;
     $('dish-add').textContent=line?'Готово':option?`Добавить в корзину${Number.isSafeInteger(option.amount)?' · '+money(option.amount):''}`:'Выберите вариант';
     $('dish-price').textContent=line?[option.label,option.price,`${line.quantity} шт. — ${Number.isSafeInteger(option.amount)?money(option.amount*line.quantity):'стоимость уточняется'}`].filter(Boolean).join(' · '):option?.price||currentDish.item.price;
-    for(const label of $('dish-option-list').children){const quantity=cart.get(cartKey(currentDish.item.id,label.dataset.optionId))?.quantity||0;label.querySelector('.option-cart-count').textContent=`В корзине: ${quantity}`;}
+    for(const label of $('dish-option-list').children){
+      const quantity=cart.get(cartKey(currentDish.item.id,label.dataset.optionId))?.quantity||0;
+      const count=label.querySelector('.option-cart-count');
+      count.hidden=refinedDesign&&quantity===0;
+      count.textContent=`В корзине: ${quantity}`;
+    }
   }
   function addDish() {
     if(!currentDish) return;
@@ -235,7 +241,15 @@
     $('dish-price').textContent = item.price;
     $('dish-description').textContent = item.description || 'Состав не указан в меню. Уточните у официанта.';
     $('dish-footer').textContent = category.footer || '';
-    $('dish-options').hidden=!!editing||item.options.length<2;
+    const showOptions=!editing&&item.options.length>1;
+    $('dish-options').hidden=!showOptions;
+    $('dish-price').hidden=refinedDesign&&showOptions;
+    const variantNames=new Set(['алкогольный / безалкогольный','алкогольное / безалкогольное']);
+    const normalize=value=>String(value||'').trim().toLocaleLowerCase('ru').replace(/\s*\/\s*/g,' / ');
+    const description=normalize(item.description);
+    const variants=normalize(item.options.map(o=>o.label).join(' / '));
+    const repeated=refinedDesign&&showOptions&&(description===variants||variantNames.has(description)&&variantNames.has(variants));
+    for(const id of ['dish-description-divider','dish-description-heading','dish-description']) $(id).hidden=repeated;
     $('dish-option-list').replaceChildren();
     item.options.forEach(option=>{
       const label=node('label','option-choice'), input=node('input'); input.type='radio'; input.name='dish-option'; input.value=option.id; input.checked=option.id===currentDish.optionId;
@@ -405,6 +419,7 @@
       for (const item of category.items) products.set(item.id, {item, category});
     }
     restoreCart();
+    for (const order of confirmedRestaurantOrders.values()) cClearPaidCart(order);
   }
   function readMenu(priority) {
     if (menuPreview && Date.now() < menuPreview.expires) return Promise.resolve(menuPreview.data);

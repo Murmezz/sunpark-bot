@@ -25,7 +25,7 @@
         <p id="cart-hint" class="catalog-hint">Блюда оплачиваются при оформлении</p>
         <div id="cart-items" class="cart-items"></div>
         <p id="cart-price-note" class="catalog-hint" hidden></p>
-        <p class="catalog-hint cart-order-note">После оплаты появится QR. Стол назначит официант при посадке.</p>
+        <p class="catalog-hint cart-order-note">После оплаты появится QR. При оформлении предзаказа стол не выбирается: его назначит официант при посадке.</p>
         <button id="preorder-checkout" class="primary-button" type="button">Указать время прихода</button>
         <button id="cart-clear" class="secondary-button" type="button">Очистить список</button>
         <div id="cart-clear-confirm" class="clear-confirm" hidden>
@@ -50,8 +50,8 @@
     <h2 id="dish-name"></h2>
     <p id="dish-price" class="dish-price"></p>
     <fieldset id="dish-options" class="dish-options" hidden><legend>Выберите вариант</legend><div id="dish-option-list"></div></fieldset>
-    <div class="detail-rule"></div>
-    <h3>Состав и подача</h3>
+    <div id="dish-description-divider" class="detail-rule"></div>
+    <h3 id="dish-description-heading">Состав и подача</h3>
     <p id="dish-description" class="dish-description"></p>
     <p id="dish-footer" class="dish-footer"></p>
     <div id="dish-quantity" class="dish-quantity" hidden><span>В корзине</span><div class="quantity-controls"><button id="quantity-minus" type="button" aria-label="Уменьшить количество">−</button><output id="quantity-value" aria-live="polite">1</output><button id="quantity-plus" type="button" aria-label="Увеличить количество">+</button></div></div>

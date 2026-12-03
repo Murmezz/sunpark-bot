@@ -213,7 +213,7 @@ function renderTicketList(root,s){
     if(staff)message(root,s.args.query?'Ничего не найдено. Попробуйте другой запрос.':'В этом разделе пока нет заявок.');
     else{
       const empty=node('section','inbox-empty');empty.append(node('h2','','Пока нет обращений'),node('p','','Здесь появятся обращения в ресторан и по банкетам. Брони находятся в «Моих планах». '));root.append(empty);
-      root.append(actionRow('Меню и предзаказ','fork-knife',goMenu));for(const [label,name,screen] of [['Провести банкет','users-three','banquet'],['Вопрос ресторану','chat-circle','inquiry']])root.append(actionRow(label,name,()=>openNative(screen,{},true)));
+      root.append(actionRow('Открыть меню','fork-knife',goMenu));for(const [label,name,screen] of [['Провести банкет','users-three','banquet'],['Вопрос ресторану','chat-circle','inquiry']])root.append(actionRow(label,name,()=>openNative(screen,{},true)));
     }
   }
   for(const t of s.data.tickets){

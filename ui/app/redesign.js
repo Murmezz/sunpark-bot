@@ -19,7 +19,8 @@ function setupMenuHeader() {
     scrollPage();
     search.focus({ preventScroll: true });
   });
-  shortcut.append(icon('magnifying-glass'), node('span', '', 'К поиску'));
+  shortcut.setAttribute('aria-label', 'Поиск по меню');
+  shortcut.append(icon('magnifying-glass'));
   shortcut.hidden = true;
   header.append(back);
   if (nativeBackAvailable) header.append($('menu-hub').querySelector('.page-title'));
@@ -27,8 +28,8 @@ function setupMenuHeader() {
 
   function update() {
     if (!$('menu-view').hidden) {
-      const searchAboveHeader = search.getBoundingClientRect().bottom <= header.getBoundingClientRect().bottom;
-      shortcut.hidden = !searchAboveHeader;
+      const searchCovered = search.getBoundingClientRect().top < header.getBoundingClientRect().bottom - 1;
+      shortcut.hidden = !searchCovered;
     }
   }
 

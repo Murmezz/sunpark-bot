@@ -219,11 +219,11 @@ input[aria-invalid=true], #concept-content .field-input[aria-invalid=true] { bor
 .menu-topline .menu-back { position: static; width: auto; min-height: 48px; }
 .menu-topline > .page-title { min-width: 0; margin: 0; font-size: clamp(18px, 5.25vw, 24px); }
 .menu-search-shortcut {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
-  padding-inline: 10px; border-radius: 12px; color: var(--green); font-size: 14px;
-  font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 44px; width: 44px; height: 44px; padding: 0;
+  border-radius: 12px; color: var(--green);
 }
-.menu-search-shortcut .icon { width: 18px; height: 18px; }
+.menu-search-shortcut .icon { width: 22px; height: 22px; }
 #categories.category-rail { top: calc(var(--safe-top) + var(--menu-back-height, 48px)); gap: var(--card-gap); padding-top: 8px; padding-bottom: var(--card-gap); margin-bottom: 0; border: 0; background: var(--paper); }
 .category-chip { min-height: 44px; padding: 10px 15px; border-radius: 999px; font-size: 14px; font-weight: 500; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
 .category-chip[aria-pressed=true] { background: var(--green); border-color: var(--green); color: var(--button-ink); }

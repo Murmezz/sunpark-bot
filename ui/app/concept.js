@@ -1,6 +1,7 @@
 // Functional screens for the approved SunPark concept; authenticated API only.
 let conceptState=null,conceptStack=[],conceptSequence=0,conceptPoll=null;
 let offersRequest = null;
+const confirmedRestaurantOrders = new Map();
 function invalidateOffers() {
   offersValidUntil = 0;
   offersRequest = null;
@@ -131,9 +132,27 @@ async function openConcept(screen,args={},reset=false,values){clearTimeout(conce
    conceptState.data=data;cRender();
  } catch(error){if(seq!==conceptSequence||appView!=='concept')return;root.replaceChildren();if(error.status===401)renderSessionRecovery(root,error);else if(screen==='review'&&conceptStack.length){conceptBack();cReport(error);}else{cEmpty(root,'Не удалось продолжить',error.message,'info');cFooter(root,'Попробовать снова',()=>openConcept(screen,args,false,v));}}finally{finish?.();if(seq===conceptSequence&&appView==='concept')revealContent(root);}
 }
-function conceptBack(){clearTimeout(conceptPoll);conceptSequence++;clearLoading($('concept-content'));cSaveDraft();if(conceptStack.length){conceptState=conceptStack.pop();setView('concept');cRender();revealContent($('concept-content'));scrollPage(conceptState.scroll||0);}else{conceptState=null;setView('home');scrollPage();}}
+function conceptBack(){
+  clearTimeout(conceptPoll);
+  conceptSequence++;
+  clearLoading($('concept-content'));
+  cSaveDraft();
+  if(conceptStack.length){
+    conceptState=conceptStack.pop();setView('concept');cRender();
+    revealContent($('concept-content'));scrollPage(conceptState.scroll||0);
+    return;
+  }
+  const fromCart=conceptState?.args.returnToCart;
+  const previousScroll=conceptState?.args.cartScrollTop||0;
+  conceptState=null;
+  if(fromCart){
+    cartOpen=true;setView('cart');scrollPage(previousScroll);
+  }else{
+    setView('home');scrollPage();
+  }
+}
 $('concept-back').addEventListener('click',conceptBack);
-$('preorder-checkout').addEventListener('click',()=>{const v=cDraft('restaurant');v.items=[...cart.values()].map(line=>({...line}));v.guests=v.guests||2;openConcept('arrival',{service:'restaurant'},true,v);});
+$('preorder-checkout').addEventListener('click',()=>{const v=cDraft('restaurant');v.items=[...cart.values()].map(line=>({...line}));v.guests=v.guests||2;openConcept('arrival',{service:'restaurant',returnToCart:true,cartScrollTop:pageScrollTop()},true,v);});
 function cRender(){const s=conceptState;if(!s||!s.data)return;const root=$('concept-content');root.replaceChildren();root.className='';root.dataset.screen=s.screen;if(s.screen==='landing')return cLanding(root,s);if(s.screen==='addons')return cAddons(root,s);if(s.screen==='time')return cTime(root,s);if(s.screen==='hotel_dates')return cHotelDates(root,s);if(s.screen==='rooms')return cRooms(root,s);if(s.screen==='contacts')return cContacts(root,s);if(s.screen==='arrival')return cArrival(root,s);if(s.screen==='review')return cReview(root,s);if(s.screen==='plans')return cPlans(root,s);if(s.screen==='order')return cOrder(root,s);if(s.screen==='qr')return cQR(root,s);if(s.screen==='payment')return cPayment(root,s);if(s.screen==='transfer')return cTransfer(root,s);if(s.screen==='staff_tables')return cStaff(root,s);if(s.screen==='scan')return cScanner(root,s);if(s.screen==='scan_result')return cScanned(root,s);if(s.screen==='calendar'||s.screen==='preorders')return cCalendarView(root,s);if(s.screen==='inventory')return cInventory(root,s);if(s.screen==='edit')return cEdit(root,s);}
 function cLanding(root,s){const service=catalog.services.items.find(item=>item.id===s.values.service);cTitle(root,service.title,service.subtitle);cPhoto(root,service);if(service.id==='hotel'){cHint(root,'19 номеров у Суздальского озера. Завтрак включён в стоимость.');cRows(root,[['Стоимость',s.data.rates.length?'от '+money(Math.min(...s.data.rates.map(r=>r.amount)))+' / ночь':'Цена уточняется'],['Завтрак','Включён']]);cFooter(root,'Выбрать даты',()=>openConcept('hotel_dates',{},false,s.values));return;}cHint(root,service.id==='wave'?'Доска и вводный инструктаж включены.':'Катание сезонное. Тарифы каталога относятся к лету 2026; брони доступны только на опубликованные сеансы.');root.append(node('h2','concept-section-title','Выберите формат'));
  for(const rate of s.data.rates){if(!s.data.rates.some(r=>r.id===s.values.rate_id))s.values.rate_id=rate.id;const per=rate.unit==='person'?' / чел.':rate.unit==='night'?' / ночь':'';cChoice(root,rate.title,rate.included,money(rate.amount)+per,s.values.rate_id===rate.id,()=>{s.values.rate_id=rate.id;s.values.slot='';s.values.addons=[];cSaveDraft();cRender();});}
@@ -243,8 +262,40 @@ function cRooms(root,s){const v=s.values;cTitle(root,'Свободные ном�
 function cContacts(root,s){const v=s.values;cTitle(root,'Ваши контакты');cHint(root,'Для брони и уведомлений о посещении.');cField(root,v,'name','Имя');cField(root,v,'phone','Телефон','tel');cFooter(root,'Проверить бронь',()=>openConcept('review',{},false,v));}
 function cArrival(root,s){const v=s.values;cTitle(root,'Когда вас ждать?');const now=cParts(Date.now()/1000+3600);if(!v.arrival)v.arrival=now.day+'T'+now.time;cField(root,v,'arrival','Приход по московскому времени','datetime-local');cCounter(root,v,'guests','Гостей',1,200);cField(root,v,'name','Имя');cField(root,v,'phone','Телефон','tel');cNotice(root,'Стол назначат при посадке','Покажите оплаченный QR официанту. Он выберет стол и примет ваш предзаказ.');cFooter(root,'Проверить предзаказ',()=>{v.items=[...cart.values()].map(line=>({...line}));openConcept('review',{},false,v);});}
 function cQuoteRows(root,quote){if(quote.service==='hotel')cRows(root,[['Проживание',displayDate(quote.data.arrival)+' – '+displayDate(quote.data.departure)],['Номер',quote.data.title],['Гости',quote.guests],['Завтрак','Включён']]);else cRows(root,[...(!refinedDesign||conceptState?.screen!=='order'?[['Направление',conceptLabels[quote.service]]]:[]),['Дата и время',cStamp(quote.starts_at)],['Гости',quote.guests],...(quote.kind==='booking'?[['Формат',quote.data.title]]:[])]);if(quote.data.items)for(const line of quote.data.items)cRows(root,[[line.name+(line.option?' · '+line.option:''),line.quantity+' × '+money(line.amount)]]);for(const addon of quote.addons||[])cRows(root,[[addon.title,addon.quantity+' × '+money(addon.amount)]]);}
-function cReview(root,s){const q=s.data,v=s.values;cTitle(root,q.kind==='preorder'?'Проверка предзаказа':'Проверка брони');cQuoteRows(root,q);cRows(root,[['Имя',q.name],['Телефон',q.phone]]);cTotal(root,q.amount,'К оплате');if(!q.payments)cNotice(root,'Оплата пока недоступна','Оформление откроется после подключения платёжного сервиса. Данные не отправляются менеджеру.');const pay=cFooter(root,'Оплатить · '+money(q.amount),()=>{v.expected_amount=q.amount;cSubmit('checkout',v,result=>cOpenInvoice(result.order,result.invoice_url),pay);});}
-function cClearPaidCart(order){if(order.status!=='paid'||order.service!=='restaurant')return;try{const key='sunpark:v2:pendingCart:'+catalog.user.id,pending=JSON.parse(localStorage.getItem(key)||'null');if(pending?.order!==order.id||!Array.isArray(pending.lines))return;for(const used of pending.lines){const id=cartKey(used.itemId,used.optionId),line=cart.get(id);if(!line)continue;line.quantity-=used.quantity;if(line.quantity<=0)cart.delete(id);}localStorage.removeItem(key);saveCart();renderCart();}catch(_){}}
+function cReview(root,s){const q=s.data,v=s.values;cTitle(root,q.kind==='preorder'?'Проверка предзаказа':'Проверка брони');cQuoteRows(root,q);cRows(root,[['Имя',q.name],['Телефон',q.phone]]);cTotal(root,q.amount,'К оплате');if(!q.payments){cNotice(root,'Оплата пока недоступна','Оформление откроется после подключения платёжного сервиса. Данные не отправляются менеджеру.');return;}const pay=cFooter(root,'Оплатить · '+money(q.amount),()=>{v.expected_amount=q.amount;cSubmit('checkout',v,result=>cOpenInvoice(result.order,result.invoice_url),pay);});}
+function cClearPaidCart(order){
+  if(order.status!=='paid'||order.service!=='restaurant')return;
+  try{
+    const key='sunpark:v2:pendingCart:'+catalog.user.id;
+    const pending=JSON.parse(localStorage.getItem(key)||'null');
+    if(pending?.order!==order.id||!Array.isArray(pending.lines)){
+      confirmedRestaurantOrders.delete(order.id);
+      return;
+    }
+    if(!catalog.groups){
+      confirmedRestaurantOrders.set(order.id,order);
+      // A paid order can be opened before the menu has restored the local cart.
+      loadMenu().catch(()=>{});
+      return;
+    }
+    confirmedRestaurantOrders.delete(order.id);
+    const before=new Map(cart);
+    for(const used of pending.lines){
+      if(!used||!Number.isInteger(used.quantity)||used.quantity<1)continue;
+      const id=cartKey(used.itemId,used.optionId),line=cart.get(id);
+      if(!line)continue;
+      const quantity=line.quantity-used.quantity;
+      if(quantity>0)cart.set(id,{...line,quantity});else cart.delete(id);
+    }
+    if(!saveCart()){
+      cart.clear();
+      for(const [id,line] of before)cart.set(id,line);
+      return;
+    }
+    localStorage.removeItem(key);
+    renderCart();
+  }catch(_){}
+}
 function cOpenInvoice(order,url){if(conceptState?.screen==='review'&&conceptState.values.service==='restaurant'){try{localStorage.setItem('sunpark:v2:pendingCart:'+catalog.user.id,JSON.stringify({order,lines:[...cart.values()]}));}catch(_){}}if(tg?.openInvoice){try{tg.openInvoice(url,()=>openConcept('payment',{order},true));return openConcept('payment',{order},true);}catch(_){}}openConcept('payment',{order,invoice:url},true);}
 function cPayment(root,s){const order=s.data.order;cTitle(root,'Проверяем оплату');if(order.status==='paid'){conceptStack=[];openConcept('order',{order:order.id},true);return;}if(['expired','payment_error'].includes(order.status)){cEmpty(root,'Оплата не завершена','Деньги не подтверждены. Перед повторной оплатой нужно проверить доступность.','credit-card');cFooter(root,'Мои планы',()=>openConcept('plans',{},true));return;}if(order.status==='payment_review'){cEmpty(root,'Платёж проверяется','Платёж получен, но запись требует проверки. Не оплачивайте повторно.','clock');cFooter(root,'Проверить статус',()=>openConcept('payment',{order:order.id},true));return;}cHint(root,refinedDesign?'Проверяем платёж. Статус обновится автоматически — повторно платить не нужно.':'Пожалуйста, дождитесь проверенного результата. Повторно платить не нужно.');cRows(root,[['Сумма',money(order.amount)],['Заказ',order.id.slice(0,8).toUpperCase()]]);if(s.args.invoice)root.append(button('Открыть счёт','secondary-button',()=>{try{tg?.openTelegramLink?.(s.args.invoice);}catch(_){}}));cFooter(root,'Открыть мои планы',()=>openConcept('plans',{},true));const id=order.id,seq=conceptSequence;conceptPoll=setTimeout(async()=>{if(seq!==conceptSequence||authExpired||document.hidden||appView!=='concept')return;try{const data=await api('booking_read',{action:'order',order:id});if(seq!==conceptSequence)return;conceptState.data=data;cRender();}catch(error){if(error.status===401)renderSessionRecovery(root,error);else cHint(root,error.message);}},3000);}
 function cPlans(root,s){cTitle(root,'Мои планы');const tabs=node('div','group-tabs');for(const [key,label] of [['future','Предстоящие'],['past','История']]){const b=button(label,'',()=>{s.args.tab=key;cRender();revealContent($('concept-content'));});b.setAttribute('aria-pressed',String((s.args.tab||'future')===key));tabs.append(b);}root.append(tabs);const now=Date.now()/1000;const rows=s.data.orders.filter(order=>{const done=order.assignment&&!order.assignment.active;const past=done||(order.service==='restaurant'?cParts(order.starts_at).day<cParts().day:order.ends_at<now);return s.args.tab==='past'?past:!past;});if(!rows.length){cEmpty(root,s.args.tab==='past'?'История пока пуста':'Пока нет планов','Оформленные брони и оплаченные предзаказы появятся здесь.');cFooter(root,'Выбрать отдых',()=>{conceptState=null;setView('home');});return;}for(const order of rows)cOrderCard(root,order);}
