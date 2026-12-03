@@ -11,6 +11,8 @@ import asyncio
 import re
 from validation import valid_date, valid_time, valid_guests, normalize_phone
 
+MENU_TITLE = "🍽 <b>Основное меню SunPark</b>\n\nВыберите раздел:"
+
 # Temporary catalogue mode. Set False and redeploy to restore all features.
 MENU_ONLY = False
 
@@ -339,7 +341,7 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
         if data == "noop":
             await self.answer(cb.get("id"))
             return
-        text = "🍽 <b>Основное меню SunPark</b>\n\nВыберите раздел:"
+        text = MENU_TITLE
         markup = self.menu_only_main(menu, sections)
         if data.startswith("cat:"):
             key = data[4:]
@@ -430,6 +432,8 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
                 rows.append([btn((str(it[0]) + " — " + str(it[2]))[:64], f"item:{key}:{i}")])
         if key == "banquet":
             rows.append([btn("◀️ К разделам", "home:banquet")])
+        else:
+            rows.append([btn("← Все разделы", "home:menu")])
         rows.append([btn("🏠 На главную", "back")])
         return ikb(rows)
 
@@ -1096,7 +1100,7 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
             if chat.get("type") == "private" and chat.get("id"):
                 uid = int(chat["id"])
                 await self.send(uid, "🌿 <b>SunPark</b>", self.persistent(False))
-                await self.send(uid, "🍽 <b>Основное меню SunPark</b>\n\nВыберите раздел:", self.menu_only_main(menu, sections))
+                await self.send(uid, MENU_TITLE, self.menu_only_main(menu, sections))
             return
         if await self.event_message(msg, cfg):
             return
@@ -1190,6 +1194,10 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
             await self.send(uid, "✅ Менеджер удалён.", self.persistent(mgr))
             return
 
+        command = text.split()
+        if len(command) == 2 and command[0].split("@", 1)[0] == "/start" and command[1] == "menu":
+            await self.send(uid, MENU_TITLE, self.main_keyboard(menu, sections))
+            return
         if text.startswith("/start"):
             await self.send(uid, self.home_text(), self.home_keyboard(mgr))
             await self.send(uid, "Нижняя кнопка «🏠 Главное меню» всегда вернёт вас сюда.", await self.guest_persistent(uid, mgr))
@@ -1390,7 +1398,7 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
         if data == "back":
             await self.edit(msg, self.home_text(), self.home_keyboard(mgr)); await self.answer(cb.get("id")); return
         if data == "home:menu":
-            await self.edit(msg, "🍽 <b>Основное меню SunPark</b>\n\nВыберите раздел:", self.main_keyboard(menu, sections)); await self.answer(cb.get("id")); return
+            await self.edit(msg, MENU_TITLE, self.main_keyboard(menu, sections)); await self.answer(cb.get("id")); return
         if data.startswith("cart:"):
             await self.menu_only_callback(cb, menu, sections)
             return
