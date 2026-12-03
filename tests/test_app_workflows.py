@@ -127,6 +127,25 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         status,next_page=await self.call('screen',screen='tickets',scope='staff',filter='search',query='ЁЛКИН',page=1)
         self.assertEqual(status,200,next_page);self.assertEqual(len(next_page['tickets']),4);self.assertFalse(next_page['more'])
 
+    async def test_ticket_page_reads_previews_and_staff_unread_together(self):
+        for ticket in range(1, 21):
+            self.bot.db.execute("INSERT INTO tickets(number,guest_id,status) VALUES(?,1,'waiting')", (ticket,))
+            for role in ('guest', 'staff', 'guest'):
+                self.bot.db.execute("INSERT INTO ticket_messages(ticket_number,sender_id,sender_role,body) VALUES(?,1,?,?)",
+                                    (ticket, role, f'{role}-{ticket}'))
+            self.bot.db.execute("INSERT INTO ticket_reads VALUES(?,1,?)", (ticket, ticket * 3 - 1))
+        statements = []
+        self.bot.db.set_trace_callback(statements.append)
+        for scope in ('staff', 'guest'):
+            statements.clear()
+            status, data = await self.call('screen', screen='tickets', scope=scope)
+            self.assertEqual(status, 200, data)
+            self.assertEqual(len(statements), 2)  # fresh access check and the complete page
+            self.assertEqual(len(data['tickets']), 20)
+            for ticket in data['tickets']:
+                self.assertEqual(ticket['preview'], f"guest-{ticket['number']}")
+                self.assertEqual(ticket['unread'], 1 if scope == 'staff' else 0)
+
     async def test_note_and_chat_history_pagination(self):
         await self.bot.db_run("INSERT INTO tickets(guest_id,manager_id,status) VALUES(2,1,'active')")
         status,_=await self.call('submit_form',kind='note',ticket=1,scope='staff',values={'note':'Стол у окна'})

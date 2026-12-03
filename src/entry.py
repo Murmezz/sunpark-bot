@@ -252,21 +252,33 @@ class Bot(MiniAppMixin, MenuPreviewMixin, EventsMixin, ServicesMixin, WorkerEntr
         await self.db_run("CREATE INDEX IF NOT EXISTS admin_broadcast_status_idx ON admin_broadcasts(status,id)")
         await self.db_run("CREATE INDEX IF NOT EXISTS admin_broadcast_delivery_status_idx ON admin_broadcast_deliveries(broadcast_id,status)")
 
-    async def config(self):
-        rows = await self.db_all("SELECT key,value FROM config")
+    async def config(self, app_menu=None):
+        sql = "SELECT key,value FROM config"
+        if app_menu in ("info", "skip"):
+            sql += " WHERE key<>'menu'"
+            if app_menu == "info":
+                sql += """ UNION ALL SELECT '__app_info',CASE WHEN json_valid(value)
+                    THEN json_extract(value,'$.INFO_TEXT') END FROM config WHERE key='menu'"""
+        if app_menu is not None:
+            sql += """ UNION ALL SELECT '__app_booking_ready',EXISTS(
+                SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_v2_orders')"""
+        rows = await self.db_all(sql)
         cfg = {str(row.key): row.value for row in rows.results}
-        # Bump after changing the preparation above. Publish only after all DDL succeeds.
-        schema_key, schema_version = 'bot_schema_version', '1'
+        schema_key, schema_version = 'bot_schema_version', '2'
         if cfg.get(schema_key) != schema_version:
-            await self.ensure_bot_schema()
+            if cfg.get(schema_key) != '1':
+                await self.ensure_bot_schema()
+            await self.db_run("CREATE INDEX IF NOT EXISTS ticket_messages_ticket_id ON ticket_messages(ticket_number,id)")
             await self.db_run(
                 "INSERT INTO config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 schema_key, schema_version,
             )
-            rows = await self.db_all("SELECT key,value FROM config")
+            rows = await self.db_all(sql)
             cfg = {str(row.key): row.value for row in rows.results}
+        if app_menu is not None:
+            cfg['__app_booking_ready'] = bool(int(cfg['__app_booking_ready']))
         if not cfg.get("menu"):
-            return {}, [], "", cfg
+            return {}, [], cfg.get('__app_info') or "", cfg
         try:
             m = json.loads(cfg["menu"])
             return m.get("MENU", {}), m.get("MENU_SECTIONS", []), m.get("INFO_TEXT", ""), cfg

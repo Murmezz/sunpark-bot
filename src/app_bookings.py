@@ -3,6 +3,7 @@
 All writes use the v2 namespace. Holds are inserted by a guarded statement;
 the browser never chooses a price, payment state, QR signature or staff role.
 """
+import asyncio
 import hashlib
 import hmac
 import json
@@ -58,11 +59,13 @@ class BookingsMixin:
     def booking_provider(self):
         return present(getattr(self.env, 'PAYMENT_PROVIDER_TOKEN', ''))
 
-    async def booking_ready(self):
+    async def booking_ready(self, cfg=None):
+        if cfg is not None and type(cfg.get('__app_booking_ready')) is bool:
+            return cfg['__app_booking_ready']
         return bool(await self.db_first("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_v2_orders'"))
 
-    async def booking_capabilities(self):
-        ready = await self.booking_ready()
+    async def booking_capabilities(self, cfg=None):
+        ready = await self.booking_ready(cfg)
         return {'ready': ready, 'payments': bool(self.booking_provider()), 'admin_only': True, 'currency': 'RUB'}
 
     async def booking_rules(self):
@@ -91,6 +94,10 @@ class BookingsMixin:
     async def booking_rates(self, service=''):
         rows = await self.db_all('SELECT * FROM miniapp_v2_rates WHERE active=1' + (' AND service=?' if service else '') + ' ORDER BY amount,id', *([service] if service else []))
         return [data_row(row, RATE_KEYS) for row in rows.results]
+
+    async def booking_offers(self):
+        rates, rules = await asyncio.gather(self.booking_rates(), self.booking_rules())
+        return {'rates': rates, 'rules': rules}
 
     async def booking_slot_rows(self, service, start, end, now, addons=(), guests=1):
         extra_guard = ''
@@ -122,9 +129,11 @@ class BookingsMixin:
         return [{**data_row(row, ('id', 'title', 'amount', 'capacity', 'remaining')), 'available': int(row.remaining) >= guests} for row in rows.results]
 
     async def booking_read(self, user, p, menu, sections, cfg):
-        if not await self.booking_ready():
+        if not await self.booking_ready(cfg):
             raise WorkflowError('Новый раздел ещё подготавливается. Вернитесь немного позже.', 503)
         uid, action, now = int(user['id']), p.get('action'), int(time.time())
+        if action == 'offers':
+            return await self.booking_offers()
         if action == 'availability':
             service = p.get('service')
             if service not in ('wave', 'wake', 'hotel'):
@@ -163,7 +172,7 @@ class BookingsMixin:
             return await self.booking_read(user, {**p, 'action': 'qr', 'token': self.booking_qr(str(records[0].id))}, menu, sections, cfg)
         if action == 'plans':
             rows = await self.db_all("SELECT * FROM miniapp_v2_orders WHERE user_id=? AND status IN ('paid','hold','checkout','payment_review') ORDER BY starts_at DESC LIMIT 200", uid)
-            return {'orders': [await self.booking_public(row, uid, cfg, now) for row in rows.results]}
+            return {'orders': await self.booking_public_orders(rows.results, uid, cfg, now)}
         if action == 'order':
             row = await self.booking_owned_order(uid, p.get('order'), cfg)
             return {'order': await self.booking_public(row, uid, cfg, now), 'rules': await self.booking_rules()}
@@ -176,7 +185,7 @@ class BookingsMixin:
         if action == 'staff_tables':
             await self.booking_require_staff(uid, cfg)
             rows = await self.db_all("SELECT o.* FROM miniapp_v2_assignments a JOIN miniapp_v2_orders o ON o.id=a.order_id WHERE a.waiter_id=? AND a.active=1 ORDER BY a.assigned_at", uid)
-            return {'orders': [await self.booking_public(row, uid, cfg, now) for row in rows.results]}
+            return {'orders': await self.booking_public_orders(rows.results, uid, cfg, now)}
         await self.booking_require_manager(uid, cfg)
         if action == 'inventory':
             rates = await self.db_all('SELECT * FROM miniapp_v2_rates ORDER BY service,amount,id')
@@ -209,7 +218,7 @@ class BookingsMixin:
             elif action == 'calendar' and p.get('service') == 'hotel':
                 clause, args = "service='hotel' AND starts_at<? AND ends_at>?", [int(end.timestamp()), int(start.timestamp())]
             rows = await self.db_all("SELECT * FROM miniapp_v2_orders WHERE " + clause + " AND status IN ('paid','payment_review','hold','checkout') ORDER BY starts_at LIMIT 300", *args)
-            return {'orders': [await self.booking_public(row, uid, cfg, now) for row in rows.results]}
+            return {'orders': await self.booking_public_orders(rows.results, uid, cfg, now)}
         raise WorkflowError('Экран не найден.', 404)
 
     async def booking_hotel_quote(self, values, now, rates=None, exclude=''):
@@ -231,7 +240,7 @@ class BookingsMixin:
            AND (o.status='paid' OR (o.status IN ('hold','checkout') AND o.hold_until>?)))
           AND NOT EXISTS(SELECT 1 FROM miniapp_v2_blocks b WHERE b.resource_id=resource.id AND b.active=1 AND b.starts_at<? AND b.ends_at>?) ORDER BY r.amount,resource.name""", adults + len(children), exclude, end, start, now, end, start)
         nights = (departure - arrival).days
-        return {'rates': rates or await self.booking_rates('hotel'), 'rooms': [{**data_row(room, RESOURCE_KEYS), 'title': room.title, 'included': room.included, 'night_amount': int(room.amount), 'amount': (int(room.amount) + len(children) * rules['child_night_amount']) * nights} for room in rooms.results], 'nights': nights, 'arrival': values['arrival'], 'departure': values['departure'], 'rules': rules}
+        return {'rates': rates if rates is not None else await self.booking_rates('hotel'), 'rooms': [{**data_row(room, RESOURCE_KEYS), 'title': room.title, 'included': room.included, 'night_amount': int(room.amount), 'amount': (int(room.amount) + len(children) * rules['child_night_amount']) * nights} for room in rooms.results], 'nights': nights, 'arrival': values['arrival'], 'departure': values['departure'], 'rules': rules}
 
     async def booking_prepare(self, v, uid, menu, sections, now):
         if not isinstance(v, dict):
@@ -262,7 +271,7 @@ class BookingsMixin:
             addons = v.get('addons', [])
             if not isinstance(addons, list) or len(set(str(a) for a in addons)) != len(addons) or len(addons) > 20:
                 raise WorkflowError('Проверьте выбранное снаряжение.')
-            stock = await self.booking_addons(service, int(slot['starts_at']), int(slot['ends_at']), guests, now)
+            stock = await self.booking_addons(service, int(slot['starts_at']), int(slot['ends_at']), guests, now) if addons else []
             selected = []
             for key in addons:
                 addon = next((a for a in stock if a['id'] == key and a['available']), None)
@@ -300,11 +309,12 @@ class BookingsMixin:
                 if key in seen:
                     raise WorkflowError('Позиция повторяется. Обновите корзину.')
                 seen.add(key)
-                stopped = await self.db_first('SELECT available FROM miniapp_v2_menu_status WHERE item_id=?', item['id'])
-                if stopped and not int(stopped.available):
-                    raise WorkflowError('Одно из блюд сейчас недоступно. Обновите корзину.', 409)
                 quantity = integer(line.get('quantity'), 'quantity', 1, 99)
                 snapshot.append({'item_id': item['id'], 'option_id': str(option['id']), 'name': item.get('cart_name') or item['name'], 'option': option['label'], 'quantity': quantity, 'amount': option['amount']})
+            stopped = await self.db_first("""SELECT 1 FROM miniapp_v2_menu_status WHERE available=0
+                AND item_id IN (SELECT value FROM json_each(?)) LIMIT 1""", compact([item['item_id'] for item in snapshot]))
+            if stopped:
+                raise WorkflowError('Одно из блюд сейчас недоступно. Обновите корзину.', 409)
             amount = sum(line['quantity'] * line['amount'] for line in snapshot)
             if amount > 100000000:
                 raise WorkflowError('Слишком большая сумма предзаказа.')
@@ -341,6 +351,22 @@ class BookingsMixin:
         return row
 
     async def booking_public(self, row, uid, cfg, now, scanned=False):
+        return (await self.booking_public_orders([row], uid, cfg, now))[0]
+
+    async def booking_public_orders(self, rows, uid, cfg, now):
+        rows = list(rows)
+        preorders = [str(row.id) for row in rows if row.kind == 'preorder']
+        assignments = {}
+        if preorders:
+            found = await self.db_all("""SELECT a.*,t.name table_name,t.zone,COALESCE(s.name,'Сотрудник') waiter_name
+                FROM miniapp_v2_assignments a JOIN miniapp_v2_tables t ON t.id=a.table_id
+                LEFT JOIN miniapp_v2_staff s ON s.user_id=a.waiter_id
+                WHERE a.order_id IN (SELECT value FROM json_each(?))""", compact(preorders))
+            assignments = {str(a.order_id): data_row(a, ('table_id', 'table_name', 'zone', 'waiter_id', 'active', 'assigned_at', 'waiter_name')) for a in found.results}
+        manager = any(int(row.user_id) != uid for row in rows) and await self.booking_role(uid, cfg) == 'manager'
+        return [self.booking_order_card(row, uid, now, manager, assignments.get(str(row.id))) for row in rows]
+
+    def booking_order_card(self, row, uid, now, manager, assignment):
         result = data_row(row, ORDER_KEYS)
         if int(row.user_id) != uid or row.status not in ('hold', 'checkout') or int(row.hold_until) <= now:
             result.pop('invoice_url', None)
@@ -351,14 +377,10 @@ class BookingsMixin:
             result['addons'] = []
         if result['status'] in ('hold', 'checkout') and int(row.hold_until) <= now:
             result['status'] = 'expired'
-        assignment = await self.db_first('SELECT a.*,t.name table_name,t.zone FROM miniapp_v2_assignments a JOIN miniapp_v2_tables t ON t.id=a.table_id WHERE a.order_id=?', row.id)
-        result['assignment'] = data_row(assignment, ('table_id', 'table_name', 'zone', 'waiter_id', 'active', 'assigned_at')) if assignment else None
-        if assignment:
-            person = await self.db_first('SELECT name FROM miniapp_v2_staff WHERE user_id=?', assignment.waiter_id)
-            result['assignment']['waiter_name'] = str(person.name) if person else 'Сотрудник'
-        if row.kind == 'preorder' and row.status == 'paid' and not assignment and (int(row.user_id) == uid or await self.booking_role(uid, cfg) == 'manager'):
+        result['assignment'] = assignment
+        if row.kind == 'preorder' and row.status == 'paid' and not assignment and (int(row.user_id) == uid or manager):
             result['qr'] = self.booking_qr(str(row.id))
-        if int(row.user_id) != uid and await self.booking_role(uid, cfg) != 'manager':
+        if int(row.user_id) != uid and not manager:
             result.pop('phone', None)
             result.pop('user_id', None)
         return result
@@ -411,7 +433,7 @@ class BookingsMixin:
         return {'order': order_id, 'invoice_url': url, 'amount': quote['amount'], 'currency': 'RUB'}
 
     async def booking_write(self, user, p, menu, sections, cfg):
-        if not await self.booking_ready():
+        if not await self.booking_ready(cfg):
             raise WorkflowError('Новый раздел ещё подготавливается.', 503)
         uid, action, now = int(user['id']), p.get('action'), int(time.time())
         if action == 'checkout':

@@ -84,8 +84,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .concept-photo { margin: 20px 0; aspect-ratio: 16 / 9; }
 .concept-photo > button, .gallery-controls .icon-button { width: 44px; height: 44px; border-radius: 50%; }
 .photo-fallback { color: var(--muted); background: var(--surface-alt); text-decoration: none !important; font-size: 14px; line-height: 1.5; }
+.has-native-back .service-topline {
+  position: static; float: right; min-height: 44px; margin-left: 8px; padding: 0;
+}
+.has-native-back .service-view > .page-title {
+  display: flex; align-items: center; min-height: 44px; margin: 0 0 8px;
+}
+.has-native-back .service-call {
+  min-height: 44px; padding: 0 10px; font-size: 13px; font-weight: 500;
+  border-radius: 12px; background: var(--surface); color: var(--green);
+  text-decoration: none; box-shadow: inset 0 0 0 1px var(--line);
+}
+.has-native-back .service-subtitle { clear: both; margin: 0 0 20px; }
+.service-facts {
+  padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+.service-facts > div + div { border-inline-start: 1px solid var(--line); padding-inline-start: 14px; }
+.service-facts dd { font-weight: 600; }
 .concept-section-title { font-size: 21px; font-weight: 650; line-height: 1.3; margin: 28px 0 14px; }
-.restaurant-menu-link { min-height: 82px; margin: 20px 0 12px; padding: 18px; border: 0; border-radius: 18px; background: var(--green); color: var(--button-ink); }
+.restaurant-menu-link, .restaurant-menu-link:hover { min-height: 82px; margin: 20px 0 12px; padding: 18px; border: 0; border-radius: 18px; background: var(--green); color: var(--button-ink); }
 .restaurant-menu-link .restaurant-menu-copy strong { font-size: 18px; font-weight: 650; color: inherit; }
 .restaurant-menu-link .restaurant-menu-copy > span { font-size: 13px; color: inherit; opacity: .85; }
 .restaurant-menu-link > .icon { color: inherit; }
@@ -142,6 +159,10 @@ body.is-keyboard-open #concept-content.has-refined-dock { padding-bottom: 0; }
 .concept-drums { margin: 16px 0 20px; }
 .concept-wheel { height: 208px; padding-top: 78px; padding-bottom: 78px; }
 .concept-wheel .selected { font-size: 40px; font-weight: 600; transform: none; font-stretch: normal; }
+.concept-wheel.fixed-time-value { height: 52px; padding: 0; overflow: hidden; mask-image: none; -webkit-mask-image: none; }
+.concept-drums:has(.fixed-time-value):not(:has([role=listbox])) { padding: 12px 0; background: var(--surface); border-radius: 16px; }
+.concept-month-controls > span { text-transform: none; }
+.concept-month-controls > span::first-letter { text-transform: uppercase; }
 .concept-drum-group > span { font-size: 13px; color: var(--muted); }
 #concept-content[data-screen=time] .journey-progress { margin-bottom: 14px; }
 #concept-content[data-screen=time] .concept-title { margin: 8px 0 14px; }
@@ -336,7 +357,11 @@ body.chat-typing { --nav-clearance: 0px; }
   .direction-grid .service-card-copy strong { font-size: 20px; }
 }
 @media (min-width: 361px) {
-  .concept-choice { grid-template-columns: 22px minmax(0,1fr) auto; align-items: start; }
+  .concept-choice { grid-template-columns: 22px minmax(0,1fr) auto; align-items: start; row-gap: 4px; }
+  .concept-choice > span:not(.icon) { display: contents; }
+  .concept-choice strong { grid-row: 1; grid-column: 2; }
+  .concept-choice small { grid-row: 2; grid-column: 2 / -1; margin: 0; }
+  .concept-choice > .icon { grid-row: 1; }
   .concept-choice > b { grid-column: 3; grid-row: 1; max-width: 110px; text-align: right; font-size: 15px; }
 }
 @media (max-height: 720px) {

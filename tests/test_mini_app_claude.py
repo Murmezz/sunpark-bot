@@ -7,7 +7,7 @@ from unittest.mock import patch
 from test_mini_app import AppHarness, app_request
 from test_menu_preview import FakeResponse
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_ICONS
-from mini_app_claude import CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, VERSIONED_ASSETS
+from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, FONT_PATH, CLAUDE_LEAF, CLAUDE_STYLE, VERSIONED_ASSETS
 
 
 class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
@@ -34,16 +34,21 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
             response = await self.request(path)
             self.assertEqual((response.status, response.body), (200, body))
             self.assertTrue(response.headers['content-type'].startswith(mime))
-            for header in ('content-security-policy', 'x-content-type-options', 'referrer-policy'):
+            policy = response.headers['content-security-policy']
+            if path == '/app-claude/':
+                self.assertIn(f"'sha256-{BOOTSTRAP_HASH}'", policy)
+                policy = policy.replace(f"'sha256-{BOOTSTRAP_HASH}' ", '')
+            self.assertEqual(policy, original.headers['content-security-policy'])
+            for header in ('x-content-type-options', 'referrer-policy'):
                 self.assertEqual(response.headers[header], original.headers[header])
         self.assertEqual(CLAUDE_STYLE.count('@font-face'), 1)
 
     async def test_versioned_assets_can_be_reused_on_the_next_launch(self):
-        bodies = {'/app-claude/style.css': CLAUDE_STYLE, '/app/app.js': APP_JS,
+        bodies = {FONT_PATH: CLAUDE_FONT, '/app-claude/style.css': CLAUDE_STYLE, '/app/app.js': APP_JS,
                   '/app-claude/leaf.webp': CLAUDE_LEAF, '/app/icons/brand-wordmark.svg': APP_ICONS['brand-wordmark']}
         for path, version in VERSIONED_ASSETS.items():
             url = f'{path}?v={version}'
-            self.assertIn(url, CLAUDE_HTML)
+            self.assertIn(url, CLAUDE_STYLE if path == FONT_PATH else CLAUDE_HTML)
             response = await self.request(url)
             self.assertEqual((response.status, response.body), (200, bodies[path]))
             self.assertEqual(response.headers['cache-control'], 'public, max-age=31536000, immutable')

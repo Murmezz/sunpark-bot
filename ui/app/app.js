@@ -10,7 +10,8 @@
   let appSession='',authExpired=false;
   try{const saved=JSON.parse(sessionStorage.getItem('sunpark:session:v1')||'null');if(saved?.launch===sessionLaunch&&typeof saved.token==='string')appSession=saved.token;}catch(_){}
   const dialog = $('dish-dialog');
-  let catalog = null, groupIndex = 0, categoryKey = '', query = '';
+  let catalog = null, menuRequest = null, offersValidUntil = 0, groupIndex = 0, categoryKey = '', query = '';
+  let menuPreview = null, menuWarmQueued = false, menuWarmAttempted = false;
   let cartOpen = false, cartScroll = 0, currentDish = null, storageKey = null, toastTimer, menuScroll = null;
   let appView='home', cartOrigin='menu', flowScope='guest', flowInput=null, inboxScope='guest', chatNumber=0, chatScope='guest', pendingUpload=null, busy=false, chatData=null;
   const cart = new Map(), products = new Map(), mediaCache = new Map();
@@ -19,7 +20,8 @@
   // __WORKFLOWS__
   // __SERVICES__
   // __CONCEPT__
-  const money = amount => new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(amount/100) + ' ₽';
+  const rubles = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+  const money = amount => rubles.format(amount/100) + ' ₽';
   const systemDark=window.matchMedia?.('(prefers-color-scheme: dark)'), systemLight=window.matchMedia?.('(prefers-color-scheme: light)');
   function applyTheme() {
     const dark=systemDark?.matches?true:systemLight?.matches?false:tg?.colorScheme==='dark';
@@ -122,6 +124,11 @@
     $('cart-launcher').hidden=!showLauncher;document.body.classList.toggle('has-cart',!!showLauncher);
     $('cart-badge').textContent=total.quantity; $('cart-badge').hidden=!total.quantity;
     $('cart-launcher-total').textContent=totalText(total);
+    if(refinedDesign && !cartOpen) {
+      if(appView==='menu')updateMenuQuantities();
+      if(dialog.open)updateDishAction();
+      return;
+    }
     $('cart-count').textContent=`${countWord(cart.size)} · ${total.quantity} шт.`;
     $('cart-total').textContent=totalText(total);
     $('cart-empty').hidden=cart.size>0; $('cart-hint').hidden=!cart.size;
@@ -152,12 +159,12 @@
     closeDish(); cartScroll=pageScrollTop(); cartOrigin=appView; cartOpen=true;setView('cart');
     $('cart-back').lastChild.textContent=cartOrigin==='service'?'К ресторану':'К меню';
     $('menu-search').hidden=true; $('menu-hub').hidden=true; $('catalog-view').hidden=true; $('cart-view').hidden=false;
-    renderCart(); updateBackButton(); scrollPage();
+    scrollPage();
   }
   function closeCart() {
     cartOpen=false; $('cart-view').hidden=true; $('menu-search').hidden=false;
-    renderHub();
-    setView(cartOrigin);renderCart(); updateBackButton(); scrollPage(cartScroll);
+    if (cartOrigin === 'menu') renderHub();
+    setView(cartOrigin);scrollPage(cartScroll);
   }
   function updateDishAction() {
     if(!currentDish) return;
@@ -244,7 +251,7 @@
     try { tg?.HapticFeedback.selectionChanged(); } catch (_) {}
   }
   function renderHub() {
-    if(!catalog)return;
+    if(!catalog?.groups)return;
     $('menu-back-label').textContent='К ресторану';$('menu-hub').hidden=false;$('catalog-view').hidden=false;
     $('groups').replaceChildren();
     const group=catalog.groups[groupIndex], keys=group?.keys||[];
@@ -328,14 +335,19 @@
     const error=new Error(message||'Закройте приложение и откройте SunPark заново в боте.');error.status=401;return error;
   }
   function renderSessionRecovery(root,error){clearLoading(root);root.replaceChildren(node('h1','native-title','Сеанс завершён'),node('p','native-hint',error.message),button('Закрыть приложение','primary-button',closeApp));}
-  async function api(operation,args={}) {
+  async function api(operation,args={},priority='auto') {
     if(authExpired&&operation!=='bootstrap')throw expiredSession();
     const payload={...args,operation,init_data:tg?.initData||''};
-    if(!['bootstrap','tickets','chat','screen','booking_read'].includes(operation))payload.request_key=requestKey();
+    if(!['bootstrap','catalog','tickets','chat','screen','booking_read'].includes(operation))payload.request_key=requestKey();
     const body=JSON.stringify(payload);
     let response;
-    for(let attempt=0;attempt<2;attempt++) {
-      try {response=await fetch('/api/app',{method:'POST',headers:appHeaders(),body,cache:'no-store'});break;}
+    if (refinedDesign && operation === 'bootstrap' && args.compact && window.sunparkLaunch) {
+      const launch = window.sunparkLaunch;
+      delete window.sunparkLaunch;
+      if (launch.initData === payload.init_data) response = await launch.response;
+    }
+    for(let attempt=0;!response && attempt<2;attempt++) {
+      try {response=await fetch('/api/app',{method:'POST',headers:appHeaders(),body,cache:'no-store',priority});break;}
       catch(error){if(attempt)throw new Error('Не удалось связаться с сервером. Попробуйте ещё раз.');}
     }
     const data=await response.json();
@@ -368,6 +380,7 @@
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     }
     renderCart();updateBackButton();resize();
+    if (view === 'home') scheduleMenuWarmup();
     if(view!==previous&&!['native','concept','chat'].includes(view))revealContent($(view+'-view'));
   }
   function goBack() {
@@ -383,7 +396,105 @@
     else if(appView==='chat')openInbox(chatScope);
     else {setView('home');scrollPage();}
   }
-  function goMenu() {setView('menu');renderHub();scrollPage();}
+  function applyMenu(data) {
+    catalog.groups = data.groups;
+    catalog.categories = data.categories;
+    const food = data.groups.findIndex(group => groupName(group.title) === 'Еда');
+    if (food >= 0) groupIndex = food;
+    for (const category of data.categories) {
+      for (const item of category.items) products.set(item.id, {item, category});
+    }
+    restoreCart();
+  }
+  function readMenu(priority) {
+    if (menuPreview && Date.now() < menuPreview.expires) return Promise.resolve(menuPreview.data);
+    menuPreview = null;
+    if (!menuRequest) {
+      menuRequest = api('catalog',{},priority).then(data => {
+        menuPreview = {data, expires:Date.now() + 60_000};
+        return data;
+      }).finally(() => { menuRequest = null; });
+    }
+    return menuRequest;
+  }
+  function loadMenu() {
+    if (catalog.groups) return Promise.resolve();
+    return readMenu('auto').then(data => {
+      if (!catalog.groups) {
+        applyMenu(data);
+        renderCart();
+      }
+      menuPreview = null;
+    });
+  }
+  function setDishAvailability(id, available) {
+    const update = data => {
+      for (const category of data?.categories || []) {
+        const dish = category.items.find(item => item.id === id);
+        if (dish) { dish.available = available; break; }
+      }
+    };
+    update(catalog);
+    update(menuPreview?.data);
+    menuRequest?.then(update, () => {});
+  }
+  function canWarmMenu() {
+    return refinedDesign && catalog && !authExpired && !catalog.groups && !menuRequest &&
+      !menuWarmAttempted && !document.hidden && appView === 'home' && !navigator.connection?.saveData;
+  }
+  function scheduleMenuWarmup() {
+    if (menuWarmQueued || !canWarmMenu()) return;
+    menuWarmQueued = true;
+    // Let the home paint first. A pending visible image will trigger another check on load/error.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      menuWarmQueued = false;
+      if (!canWarmMenu()) return;
+      const bottom = $('app-nav').getBoundingClientRect().top || window.innerHeight;
+      const pending = [...$('home-view').querySelectorAll('img')].some(image => {
+        const rect = image.getBoundingClientRect();
+        return !image.complete && rect.height > 0 && rect.top < bottom && rect.bottom > 0;
+      });
+      if (pending) return;
+      menuWarmQueued = true;
+      const warm = () => {
+        menuWarmQueued = false;
+        if (!canWarmMenu()) return;
+        menuWarmAttempted = true;
+        readMenu('low').catch(() => {});
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(warm);
+      else setTimeout(warm, 0);
+    }));
+  }
+  if (refinedDesign) {
+    for (const event of ['load','error']) $('home-view').addEventListener(event, scheduleMenuWarmup, true);
+    document.addEventListener('visibilitychange', scheduleMenuWarmup);
+  }
+  async function goMenu() {
+    setView('menu');
+    scrollPage();
+    if (!catalog.groups) {
+      $('menu-hub').hidden = true;
+      const state = $('menu-pending') || node('div');
+      state.id = 'menu-pending';
+      $('menu-hub').before(state);
+      const done = beginLoading(state, 'Загружаем меню');
+      try {
+        await loadMenu();
+        state.remove();
+      } catch (error) {
+        if (appView === 'menu') {
+          if (error.status === 401) renderSessionRecovery(state,error);
+          else state.replaceChildren(node('p','native-hint',error.message),button('Попробовать снова','secondary-button',goMenu));
+        }
+        return;
+      } finally { done(); }
+      if (appView !== 'menu') return;
+    }
+    $('menu-pending')?.remove();
+    renderHub();
+    scrollPage();
+  }
   function renderHome() {
     renderServiceLinks();renderHomeLocation();
   }
@@ -581,12 +692,11 @@
 
   async function load() {
     if(!tg?.initData) throw new Error('Откройте SunPark из бота: /admin → «Разработка» → «SunPark». Доступ только администраторам.');
-    const data=await api('bootstrap');
+    const data=await api('bootstrap',refinedDesign?{compact:true}:{});
     catalog=data;
-    const food=catalog.groups.findIndex(g=>groupName(g.title)==='Еда');
-    if(food>=0)groupIndex=food;
-    catalog.categories.forEach(category=>category.items.forEach(item=>products.set(item.id,{item,category})));
-    restoreCart();
+    // The prices on an introduction are short-lived. Booking steps always read current inventory.
+    offersValidUntil = Date.now() + 60_000;
+    if (data.groups) applyMenu(data);
     if (!refinedDesign) renderHub();
     renderHome();renderMore();$('app-shell').hidden=false;$('app-nav').hidden=false;setView('home');revealContent($('home-view'));finishBoot();
   }

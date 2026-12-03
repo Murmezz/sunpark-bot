@@ -266,6 +266,53 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
         await self.write('menu_status',values={'item_id':values['items'][0]['itemId'],'available':False})
         await self.assert_error(409,self.read('quote',values=values))
 
+    async def test_compact_launch_catalog_and_offers_read_current_published_data(self):
+        async def call(operation, uid=1, **values):
+            payload = {'operation': operation, 'init_data': signed(uid), **values}
+            with patch.dict(sys.modules, {'workers': NS(Response=FakeResponse)}):
+                reply = await self.bot.mini_app_http(app_request(payload))
+            return reply.status, json.loads(reply.body)
+
+        with patch('mini_app.preview_catalog', side_effect=AssertionError('unexpected menu build')):
+            status, launch = await call('bootstrap', compact=True)
+        self.assertEqual(status, 200, launch)
+        self.assertNotIn('categories', launch)
+        self.assertNotIn('groups', launch)
+        self.assertEqual(launch['info'], 'Правила SUNPARK')
+        self.assertIn('session', launch)
+        self.assertEqual(launch['booking_features']['offers'], await self.read('offers'))
+        self.assertEqual((await call('catalog', uid=8))[0], 403)
+        self.assertEqual((await call('booking_read', uid=8, action='offers'))[0], 403)
+        self.bot.db.execute("UPDATE miniapp_v2_rates SET active=0 WHERE id='wave-group-30'")
+        await self.write('save_rules', values={'children_enabled': True})
+        status, offers = await call('booking_read', action='offers')
+        self.assertEqual(status, 200)
+        self.assertTrue(offers['rules']['children_enabled'])
+        self.assertNotIn('wave-group-30', [rate['id'] for rate in offers['rates']])
+        self.assertNotIn('slots', offers)
+
+        item = self.preorder()['items'][0]['itemId']
+        await self.write('menu_status', values={'item_id': item, 'available': False})
+        status, catalog = await call('catalog')
+        full = (await call('bootstrap'))[1]
+        self.assertEqual(status, 200)
+        self.assertEqual(catalog, {key: full[key] for key in ('categories', 'groups')})
+        self.assertFalse(next(d for c in catalog['categories'] for d in c['items'] if d['id'] == item)['available'])
+
+    async def test_plans_fetch_assignment_details_once_for_multiple_orders(self):
+        seated, token = await self.paid_preorder()
+        await self.write('assign_table', uid=2, token=token, table='table')
+        unseated, _ = await self.paid_preorder()
+        booking = (await self.checkout())['order']
+        statements = []
+        self.bot.db.set_trace_callback(statements.append)
+        orders = {o['id']: o for o in (await self.read('plans'))['orders']}
+        self.assertEqual(sum('FROM miniapp_v2_assignments a JOIN' in s for s in statements), 1)
+        self.assertIsNone(orders[booking]['assignment'])
+        self.assertIn('qr', orders[unseated])
+        self.assertNotIn('qr', orders[seated])
+        self.assertEqual(orders[seated]['assignment']['waiter_name'], 'Официант 2')
+
     async def test_closed_sales_honors_existing_payment_hold(self):
         order=(await self.checkout())['order']
         self.bot.db.execute('UPDATE miniapp_v2_slots SET active=0')

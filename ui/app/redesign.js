@@ -120,7 +120,7 @@ function refinedDock(root,box){
     if(!['time','landing'].includes(conceptState?.screen))return;
     const total=root.querySelector('.concept-total'),choice=root.querySelector('.concept-choice.selected');
     const amount=(total?.querySelector('strong')||choice?.querySelector('b'))?.textContent;if(!amount)return;
-    const label=total?.querySelector('span')?.textContent||'Выбранный формат';
+    const label=total?.querySelector('span')?.textContent||'Стоимость';
     let caption=box.querySelector('.refined-dock-total');if(caption?.dataset.value===label+amount)return;
     if(!caption){caption=node('div','refined-dock-total');box.prepend(caption);}
     caption.dataset.value=label+amount;caption.replaceChildren(node('span','',label),node('strong','',amount));

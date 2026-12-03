@@ -1,4 +1,5 @@
 """Admin-only Mini App over the existing SUNPARK business rules and D1 data."""
+import asyncio
 import base64
 import hashlib
 import html
@@ -10,8 +11,9 @@ from urllib.parse import parse_qsl, urlparse
 
 from menu_preview import preview_catalog, read_preview_body
 from mini_app_auth import authenticate_app
+from mini_app_photos import PHOTO_FILES
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_LOGO, APP_ICONS
-from mini_app_claude import CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, VERSIONED_ASSETS
+from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, FONT_PATH, VERSIONED_ASSETS
 from app_workflows import AppWorkflowsMixin, WorkflowError
 from services import service_catalog
 from app_bookings import BookingsMixin
@@ -31,6 +33,21 @@ def plain_row(row, keys):
 
 def json_body(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def app_menu_mode(payload):
+    operation = payload.get('operation')
+    if operation == 'bootstrap':
+        return 'info' if payload.get('compact') is True else 'full'
+    if operation in ('catalog', 'action', 'message'):
+        return 'full'
+    if operation == 'screen' and payload.get('screen') == 'info':
+        return 'info'
+    if operation in ('booking_read', 'booking_write'):
+        action, values = payload.get('action'), payload.get('values')
+        if action == 'inventory' or (action in ('quote', 'checkout') and isinstance(values, dict) and values.get('service') == 'restaurant'):
+            return 'full'
+    return 'skip'
 
 
 class AppBridge:
@@ -302,6 +319,16 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
         media_headers["content-disposition"] = "inline"
         return Response(response.body, headers=media_headers)
 
+    async def app_catalog(self, menu, sections, ready):
+        data = preview_catalog(menu, sections)
+        if ready:
+            stopped = await self.db_all('SELECT item_id FROM miniapp_v2_menu_status WHERE available=0')
+            stopped_ids = {str(row.item_id) for row in stopped.results}
+            for category in data['categories']:
+                for item in category['items']:
+                    item['available'] = item['id'] not in stopped_ids
+        return data
+
     async def app_dispatch(self, user, payload, menu, sections, info, cfg):
         bridge = AppBridge(self, user)
         uid, operation, scope = bridge.uid, payload.get("operation"), payload.get("scope", "guest")
@@ -311,6 +338,8 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
             return await self.booking_write(user, payload, menu, sections, cfg)
         if scope not in ("guest", "staff"):
             raise AppError("Неизвестный режим.")
+        if operation == 'catalog':
+            return await self.app_catalog(menu, sections, await self.booking_ready(cfg))
         if operation == "screen":
             return await self.workflow_screen(user, payload, info, cfg)
         if operation == "submit_form":
@@ -318,19 +347,22 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
         if operation == "command":
             return await self.workflow_command(bridge, payload, cfg)
         if operation == "bootstrap":
-            await self.db_run("INSERT INTO users(user_id,username,first_name,last_name,updated_at) VALUES(?,?,?,?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,updated_at=excluded.updated_at", uid, str(user.get("username") or ""), str(user.get("first_name") or ""), str(user.get("last_name") or ""))
-            data = preview_catalog(menu, sections)
             manager = await self.is_manager(uid, cfg)
-            data.update({"user": {key: user.get(key, "") for key in ("id", "first_name", "last_name", "username")}, "info": info, "admin": manager, "events_visible": self.events_visible(manager)})
+            features = await self.booking_capabilities(cfg)
+            features['role'] = 'manager' if manager else 'guest'
+            if features['ready'] and not manager:
+                features['role'] = await self.booking_role(uid, cfg)
+            profile = self.db_run("INSERT INTO users(user_id,username,first_name,last_name,updated_at) VALUES(?,?,?,?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,updated_at=excluded.updated_at", uid, str(user.get("username") or ""), str(user.get("first_name") or ""), str(user.get("last_name") or ""))
+            if payload.get('compact') is True:
+                data = {}
+                if features['ready']:
+                    _, features['offers'] = await asyncio.gather(profile, self.booking_offers())
+                else:
+                    await profile
+            else:
+                _, data = await asyncio.gather(profile, self.app_catalog(menu, sections, features['ready']))
+            data.update({"user": {key: user.get(key, "") for key in ("id", "first_name", "last_name", "username")}, "info": info, "admin": manager, "events_visible": self.events_visible(manager), "booking_features": features})
             data["services"] = service_catalog()
-            data['booking_features'] = await self.booking_capabilities()
-            data['booking_features']['role'] = await self.booking_role(uid, cfg) if data['booking_features']['ready'] else ('manager' if manager else 'guest')
-            if data['booking_features']['ready']:
-                stopped = await self.db_all('SELECT item_id FROM miniapp_v2_menu_status WHERE available=0')
-                stopped_ids = {str(row.item_id) for row in stopped.results}
-                for category in data['categories']:
-                    for item in category['items']:
-                        item['available'] = item['id'] not in stopped_ids
             data["services"]["map_url"] = cfg.get("map_url") or data["services"]["map_url"]
             return data
         if operation == "tickets":
@@ -388,12 +420,15 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
             assets.update({
                 '/app-claude': (CLAUDE_HTML, 'text/html; charset=utf-8'),
                 '/app-claude/style.css': (CLAUDE_STYLE, 'text/css; charset=utf-8'),
+                FONT_PATH: (CLAUDE_FONT, 'font/woff2'),
                 '/app-claude/leaf.webp': (CLAUDE_LEAF, 'image/webp'),
             })
+            if path == '/app/legacy':
+                assets[path] = (LEGACY_HTML.replace('/app/', '/app/legacy/'), 'text/html; charset=utf-8')
+            elif path == '/app/legacy/app.js':
+                assets[path] = (LEGACY_JS.replace('/app/icons/', '/app/legacy/icons/'), 'application/javascript; charset=utf-8')
             assets.update({
-                '/app/legacy': (LEGACY_HTML.replace('/app/', '/app/legacy/'), 'text/html; charset=utf-8'),
                 '/app/legacy/style.css': (LEGACY_CSS, 'text/css; charset=utf-8'),
-                '/app/legacy/app.js': (LEGACY_JS.replace('/app/icons/', '/app/legacy/icons/'), 'application/javascript; charset=utf-8'),
                 '/app/legacy/logo.svg': (LEGACY_LOGO, 'image/svg+xml; charset=utf-8'),
             })
             if path.startswith('/app/legacy/icons/'):
@@ -404,6 +439,9 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
                 name = path.rsplit("/", 1)[-1].removesuffix(".svg")
                 if name in APP_ICONS:
                     assets[path] = (APP_ICONS[name], "image/svg+xml; charset=utf-8")
+            if path in PHOTO_FILES:
+                assets[path] = (base64.b64decode(PHOTO_FILES[path]), 'image/webp')
+                headers['cache-control'] = 'public, max-age=31536000, immutable'
             asset = assets.get(path)
             if not asset:
                 return respond({"error": "Not found"}, 404)
@@ -413,6 +451,10 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
                 headers['cache-control'] = 'public, max-age=86400'
             headers["content-type"] = asset[1]
             headers["content-security-policy"] = "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob: https://sunparkspb.ru; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org"
+            if path == '/app-claude':
+                headers['content-security-policy'] = headers['content-security-policy'].replace(
+                    "script-src 'self'", f"script-src 'sha256-{BOOTSTRAP_HASH}' 'self'"
+                )
             return Response(asset[0], headers=headers)
         if str(request.method) != "POST":
             return respond({"error": "Откройте приложение в Telegram."}, 405)
@@ -428,7 +470,7 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
         except (ValueError, TypeError, KeyError, AttributeError):
             return respond({"error": "Сеанс завершён. Закройте приложение и откройте SunPark заново в боте.", "code": "AUTH_REQUIRED"}, 401)
         try:
-            menu, sections, info, cfg = await self.config()
+            menu, sections, info, cfg = await self.config(app_menu=app_menu_mode(payload))
             manager = await self.is_manager(uid, cfg)
             if MINIAPP_ADMIN_ONLY and not manager:
                 return respond({"error": "Приложение пока доступно только администраторам."}, 403)
@@ -437,7 +479,7 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
             if path == "/api/app/media":
                 return await self.app_media(uid, payload, headers)
             operation = payload.get("operation")
-            if operation in ("bootstrap", "tickets", "chat", "screen", "booking_read"):
+            if operation in ("bootstrap", "catalog", "tickets", "chat", "screen", "booking_read"):
                 result = await self.app_dispatch(user, payload, menu, sections, info, cfg)
                 if operation == "bootstrap":
                     result["session"] = session

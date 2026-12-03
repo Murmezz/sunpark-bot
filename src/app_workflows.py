@@ -154,18 +154,29 @@ class AppWorkflowsMixin:
             args.append("%" + escaped + "%")
         else:
             sql = base + " ORDER BY t.number DESC LIMIT 21 OFFSET ?"
-        rows = await self.db_all(sql, *args, page * 20)
+        # Enrich only the requested page. The message index serves both latest-message
+        # and unread lookups without a D1 round trip for every conversation.
+        unread = "0"
+        args.append(page * 20)
+        if staff:
+            unread = """(SELECT COUNT(*) FROM ticket_messages m WHERE m.ticket_number=p.number
+                AND m.sender_role='guest' AND m.id>COALESCE((SELECT last_read_message_id
+                FROM ticket_reads WHERE ticket_number=p.number AND manager_id=?),0))"""
+            args.append(uid)
+        rows = await self.db_all(f"""WITH page AS ({sql})
+            SELECT p.*,last.body last_body,last.created_at last_at,{unread} unread
+            FROM page p LEFT JOIN ticket_messages last ON last.id=(
+              SELECT id FROM ticket_messages m WHERE m.ticket_number=p.number ORDER BY m.id DESC LIMIT 1)
+            ORDER BY p.number DESC""", *args)
         names = await self.manager_names(cfg)
         tickets = []
         for row in list(rows.results)[:20]:
             item = record(row, ("number", "status", "guest_id", "manager_id", "created_at", "request_type", "first_name", "last_name", "username"))
             item["details"] = object_json(row.payload)
-            last = await self.db_first("SELECT body,created_at FROM ticket_messages WHERE ticket_number=? ORDER BY id DESC LIMIT 1", row.number)
-            item["preview"] = self.ticket_preview(last.body) if last else "Переписка ещё не началась"
-            item["last_at"] = str(last.created_at) if last else str(row.created_at or "")
+            item["preview"] = self.ticket_preview(row.last_body) if row.last_body is not None else "Переписка ещё не началась"
+            item["last_at"] = str(row.last_at or row.created_at or "")
             item["manager_name"] = names.get(str(row.manager_id), "Менеджер") if row.manager_id else ""
-            unread = await self.db_first("SELECT COUNT(*) n FROM ticket_messages WHERE ticket_number=? AND sender_role='guest' AND id>COALESCE((SELECT last_read_message_id FROM ticket_reads WHERE ticket_number=? AND manager_id=?),0)", row.number, row.number, uid) if staff else None
-            item["unread"] = int(unread.n or 0) if unread else 0
+            item["unread"] = int(row.unread)
             tickets.append(item)
         return {"tickets": tickets, "page": page, "more": len(rows.results) > 20}
 

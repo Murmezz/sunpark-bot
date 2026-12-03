@@ -1,8 +1,32 @@
 // Functional screens for the approved SunPark concept; authenticated API only.
 let conceptState=null,conceptStack=[],conceptSequence=0,conceptPoll=null;
+let offersRequest = null;
+function invalidateOffers() {
+  offersValidUntil = 0;
+  offersRequest = null;
+}
+function serviceOffers(service) {
+  const select = offers => ({rates:offers.rates.filter(rate => rate.service===service), rules:offers.rules});
+  if (Date.now() < offersValidUntil) return select(catalog.booking_features.offers);
+  if (!offersRequest) {
+    const request = api('booking_read',{action:'offers'}).then(offers => {
+      if (offersRequest === request) {
+        catalog.booking_features.offers = offers;
+        offersValidUntil = Date.now() + 60_000;
+      }
+      return offers;
+    }).finally(() => { if (offersRequest===request) offersRequest=null; });
+    offersRequest = request;
+  }
+  return offersRequest.then(select);
+}
 const conceptLabels={wave:'Волна',wake:'Вейк',hotel:'Отель',restaurant:'Ресторан'};
 const conceptStatus={paid:'Оплачено',hold:'Ожидает оплаты',checkout:'Ожидает оплаты',expired:'Оплата не завершена',payment_error:'Оплата не завершена',payment_review:'Платёж проверяется'};
-function cParts(stamp=Date.now()/1000){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(stamp*1000)).map(p=>[p.type,p.value]));return {day:`${p.year}-${p.month}-${p.day}`,time:`${p.hour}:${p.minute}`};}
+const moscowClock = new Intl.DateTimeFormat('en-CA', {
+  timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit',
+  hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+});
+function cParts(stamp=Date.now()/1000){const p=Object.fromEntries(moscowClock.formatToParts(new Date(stamp*1000)).map(p=>[p.type,p.value]));return {day:`${p.year}-${p.month}-${p.day}`,time:`${p.hour}:${p.minute}`};}
 function cStamp(stamp){const p=cParts(stamp);return displayDate(p.day,{day:'numeric',month:'long'})+' · '+p.time;}
 function cTitle(root,title,subtitle=''){refinedProgress(root);root.append(node('h1','concept-title',title));if(subtitle)root.append(node('p','concept-subtitle',subtitle));}
 function cHint(root,text){const e=node('p','concept-hint',text);root.append(e);return e;}
@@ -81,8 +105,10 @@ function cReport(error) {
     banner.scrollIntoView({ block: 'center' });
   }
 }
-async function cSubmit(action,values,done,buttonNode){if(busy)return;busy=true;const restore=buttonLoading(buttonNode,action==='checkout'?'Открываем оплату…':'Сохраняем…');try{const result=await api('booking_write',{action,values});await done(result);}catch(error){cReport(error);}finally{busy=false;restore();}}
-async function cLoad(s){const {screen,args,values:v}=s;
+async function cSubmit(action,values,done,buttonNode){if(busy)return;busy=true;const restore=buttonLoading(buttonNode,action==='checkout'?'Открываем оплату…':'Сохраняем…');try{const result=await api('booking_write',{action,values});if(['save_rules','save_rate'].includes(action))invalidateOffers();await done(result);}catch(error){cReport(error);}finally{busy=false;restore();}}
+function cLoad(s){const {screen,args,values:v}=s;
+ const offers=catalog.booking_features?.offers;
+ if(offers && ['landing','hotel_dates'].includes(screen))return serviceOffers(v.service);
  if(['landing','time','hotel_dates','rooms'].includes(screen))return api('booking_read',{action:'availability',service:v.service,month:v.month||cParts().day.slice(0,7),arrival:screen==='rooms'?v.arrival:undefined,departure:screen==='rooms'?v.departure:undefined,guests:v.guests,children:v.children,addons:v.addons});
  if(screen==='addons')return api('booking_read',{action:'addons',service:v.service});
  if(screen==='review')return api('booking_read',{action:'quote',values:v});
@@ -95,8 +121,15 @@ async function cLoad(s){const {screen,args,values:v}=s;
  return {};
 }
 async function openConcept(screen,args={},reset=false,values){clearTimeout(conceptPoll);cSaveDraft();if(reset)conceptStack=[];else if(conceptState?.data&&appView==='concept')conceptStack.push({...conceptState,values:clone(conceptState.values),scroll:pageScrollTop()});
- const seq=++conceptSequence;const v=values||args.values||(args.service?cDraft(args.service):conceptState?.values||{});conceptState={screen,args,values:v,data:null};setView('concept');scrollPage();const root=$('concept-content');const finish=beginLoading(root,conceptLoadingLabel(screen,v.service));
- try{const data=await cLoad(conceptState);if(seq!==conceptSequence||appView!=='concept')return;conceptState.data=data;cRender();}catch(error){if(seq!==conceptSequence||appView!=='concept')return;root.replaceChildren();if(error.status===401)renderSessionRecovery(root,error);else if(screen==='review'&&conceptStack.length){conceptBack();cReport(error);}else{cEmpty(root,'Не удалось продолжить',error.message,'info');cFooter(root,'Попробовать снова',()=>{conceptStack.pop();openConcept(screen,args,false,v);});}}finally{finish();if(seq===conceptSequence&&appView==='concept')revealContent(root);}
+ const seq=++conceptSequence;const v=values||args.values||(args.service?cDraft(args.service):conceptState?.values||{});conceptState={screen,args,values:v,data:null};setView('concept');scrollPage();const root=$('concept-content');clearLoading(root);
+ let finish;
+ try {
+   const result=cLoad(conceptState);
+   if(result instanceof Promise)finish=beginLoading(root,conceptLoadingLabel(screen,v.service));
+   const data=finish?await result:result;
+   if(seq!==conceptSequence||appView!=='concept')return;
+   conceptState.data=data;cRender();
+ } catch(error){if(seq!==conceptSequence||appView!=='concept')return;root.replaceChildren();if(error.status===401)renderSessionRecovery(root,error);else if(screen==='review'&&conceptStack.length){conceptBack();cReport(error);}else{cEmpty(root,'Не удалось продолжить',error.message,'info');cFooter(root,'Попробовать снова',()=>openConcept(screen,args,false,v));}}finally{finish?.();if(seq===conceptSequence&&appView==='concept')revealContent(root);}
 }
 function conceptBack(){clearTimeout(conceptPoll);conceptSequence++;clearLoading($('concept-content'));cSaveDraft();if(conceptStack.length){conceptState=conceptStack.pop();setView('concept');cRender();revealContent($('concept-content'));scrollPage(conceptState.scroll||0);}else{conceptState=null;setView('home');scrollPage();}}
 $('concept-back').addEventListener('click',conceptBack);
@@ -106,7 +139,89 @@ function cLanding(root,s){const service=catalog.services.items.find(item=>item.i
  for(const rate of s.data.rates){if(!s.data.rates.some(r=>r.id===s.values.rate_id))s.values.rate_id=rate.id;const per=rate.unit==='person'?' / чел.':rate.unit==='night'?' / ночь':'';cChoice(root,rate.title,rate.included,money(rate.amount)+per,s.values.rate_id===rate.id,()=>{s.values.rate_id=rate.id;s.values.slot='';s.values.addons=[];cSaveDraft();cRender();});}
  cFooter(root,'Выбрать дату',()=>{const selected=s.data.rates.find(r=>r.id===s.values.rate_id);s.values.guests=Math.min(selected?.max_guests||1,s.values.guests||1);openConcept(service.id==='wake'&&!/оборудован/i.test(selected?.included||'')?'addons':'time',{},false,s.values);});if(service.id==='wave'){cHint(root,'Приходите за 30 минут. Возьмите купальник или плавки и полотенце.');}root.append(actionRow('Правила и контакты','info',()=>openNative('info',{},true)));}
 function cAddons(root,s){cTitle(root,'Снаряжение');cHint(root,'Выберите необходимое до поиска свободного времени.');s.values.addons=s.values.addons||[];cChoice(root,'Своя экипировка','Без проката','',!s.values.addons.length,()=>{s.values.addons=[];cRender();});for(const addon of s.data.addons)cChoice(root,addon.title,'На одного участника',money(addon.amount),s.values.addons.includes(addon.id),()=>{s.values.addons=s.values.addons.includes(addon.id)?s.values.addons.filter(id=>id!==addon.id):[...s.values.addons,addon.id];cSaveDraft();cRender();});if(!s.data.addons.length)cHint(root,'Доступный прокат на выбранное направление пока не опубликован.');cFooter(root,'Выбрать время',()=>openConcept('time',{},false,s.values));}
-function cWheel(values,selected,onchange,label){const group=node('div','concept-drum-group'),wheel=node('div','concept-wheel'),suffix=node('span','',label);wheel.tabIndex=0;wheel.setAttribute('role','listbox');wheel.setAttribute('aria-label',label==='ч'?'Часы':'Минуты');const repeats=21,rowHeight=52,items=[];for(let cycle=0;cycle<repeats;cycle++)for(const value of values){const item=node('div','',value);item.setAttribute('role','option');wheel.append(item);items.push(item);}let moving=false,timer;const middle=values.length*10;function update(notify=true){const index=Math.max(0,Math.min(items.length-1,Math.round(wheel.scrollTop/rowHeight)));items.forEach((e,i)=>{e.classList.toggle('selected',i===index);e.setAttribute('aria-selected',String(i===index));});if(notify)onchange(values[index%values.length]);return index;}wheel.addEventListener('scroll',()=>{if(moving)return;update();clearTimeout(timer);timer=setTimeout(()=>{const index=update(false);if(index<values.length*2||index>values.length*19){moving=true;wheel.style.scrollSnapType='none';wheel.scrollTop=(middle+index%values.length)*rowHeight;requestAnimationFrame(()=>{wheel.style.scrollSnapType='';moving=false;update(false);});}},140);},{passive:true});wheel.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();wheel.scrollBy({top:e.key==='ArrowUp'?-rowHeight:rowHeight,behavior:'smooth'});}});group.append(wheel,suffix);requestAnimationFrame(()=>{if(!wheel.isConnected)return;moving=true;wheel.scrollTop=(middle+Math.max(0,values.indexOf(selected)))*rowHeight;update(false);moving=false;});return group;}
+function cWheel(values, selected, onchange, unit) {
+  const group = node('div', 'concept-drum-group');
+  const wheel = node('div', 'concept-wheel');
+  const suffix = node('span', '', unit);
+  const label = unit === 'ч' ? 'Часы' : 'Минуты';
+  suffix.setAttribute('aria-hidden', 'true');
+  group.append(wheel, suffix);
+
+  if (refinedDesign && values.length === 1) {
+    wheel.classList.add('fixed-time-value');
+    wheel.setAttribute('role', 'group');
+    wheel.setAttribute('aria-label', label);
+    wheel.append(node('div', 'selected', values[0]));
+    return group;
+  }
+
+  wheel.tabIndex = 0;
+  wheel.setAttribute('role', 'listbox');
+  wheel.setAttribute('aria-label', label);
+  const cycles = 21;
+  const middle = Math.floor(cycles / 2) * values.length;
+  const rowHeight = 52;
+  for (let cycle = 0; cycle < cycles; cycle++) {
+    for (const value of values) {
+      const row = node('div', '', value);
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', 'false');
+      wheel.append(row);
+    }
+  }
+
+  let selectedIndex = -1;
+  let currentValue = selected;
+  let moving = false;
+  let timer;
+  function update(notify = true) {
+    const index = Math.max(0, Math.min(wheel.children.length - 1, Math.round(wheel.scrollTop / rowHeight)));
+    if (index === selectedIndex) return index;
+    const previous = wheel.children[selectedIndex];
+    if (previous) {
+      previous.classList.remove('selected');
+      previous.setAttribute('aria-selected', 'false');
+    }
+    const row = wheel.children[index];
+    row.classList.add('selected');
+    row.setAttribute('aria-selected', 'true');
+    selectedIndex = index;
+    const value = values[index % values.length];
+    if (currentValue !== value) {
+      currentValue = value;
+      if (notify) onchange(value);
+    }
+    return index;
+  }
+  wheel.addEventListener('scroll', () => {
+    if (moving) return;
+    update();
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const index = update(false);
+      if (index >= values.length * 2 && index <= values.length * (cycles - 2)) return;
+      moving = true;
+      wheel.style.scrollSnapType = 'none';
+      wheel.scrollTop = (middle + index % values.length) * rowHeight;
+      requestAnimationFrame(() => {
+        wheel.style.scrollSnapType = '';
+        moving = false;
+        update(false);
+      });
+    }, 140);
+  }, { passive: true });
+  wheel.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    wheel.scrollBy({top: event.key === 'ArrowUp' ? -rowHeight : rowHeight, behavior: 'smooth'});
+  });
+  requestAnimationFrame(() => {
+    if (!wheel.isConnected) return;
+    wheel.scrollTop = (middle + Math.max(0, values.indexOf(selected))) * rowHeight;
+    update(false);
+  });
+  return group;
+}
 function cPickCalendar(title,selected,allowed,done,loadMonth,minDate){openPicker(title,root=>{let date=selected||'';const options={available:allowed,minDate,loadMonth:loadMonth?async month=>{allowed=await loadMonth(month);return allowed;}:undefined};calendar(root,date,cParts().day,value=>date=value,options);const save=button('Выбрать дату','primary-button',()=>{if(!date||(allowed&&!allowed.has(date))){toast('Выберите доступную дату');return;}closePicker();done(date);});root.append(save);});}
 function cTime(root,s){const v=s.values;const rate=s.data.rates.find(r=>r.id===v.rate_id);if(!rate){cEmpty(root,'Выберите формат','Тариф больше недоступен.');cFooter(root,'К форматам',()=>openConcept('landing',{service:v.service},true,v));return;}cTitle(root,'Дата и время');cTag(root,rate.title);const limit=rate.max_guests;const participants=cCounter(root,v,'guests','Участники',1,limit,()=>{v.slot='';cRender();}),capacityHint=refinedDesign?node('small','session-availability'):null;if(capacityHint){const label=participants.firstElementChild,copy=node('div','counter-label');copy.append(label,capacityHint);participants.prepend(copy);}const unitCount=rate.unit==='person'?v.guests:1;const slots=s.data.slots.filter(slot=>slot.rate_id===v.rate_id&&slot.remaining>=unitCount);const dates=[...new Set(slots.map(slot=>cParts(slot.starts_at).day))];if(!dates.includes(v.day))v.day=dates[0]||'';
  const monthControls=node('div','concept-month-controls');const previous=button(refinedDesign?'':'Предыдущий месяц',refinedDesign?'icon-button':'text-button',()=>changeMonth(-1)),next=button(refinedDesign?'':'Следующий месяц',refinedDesign?'icon-button':'text-button',()=>changeMonth(1));previous.setAttribute('aria-label','Предыдущий месяц');next.setAttribute('aria-label','Следующий месяц');if(refinedDesign){previous.append(icon('arrow-left'));next.append(icon('arrow-right'));}monthControls.append(previous,node('span','',displayDate((v.month||cParts().day.slice(0,7))+'-01',{month:'long',year:'numeric'})),next);root.append(monthControls);function changeMonth(delta){const [y,m]=(v.month||cParts().day.slice(0,7)).split('-').map(Number);v.month=new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7);conceptStack.pop();openConcept('time',{},false,v);}
@@ -143,7 +258,7 @@ function cScanner(root,s){cTitle(root,'Сканировать QR');cHint(root,'�
 function cScanned(root,s){const order=s.data.order;cTitle(root,'Выберите стол');cRows(root,[['Предзаказ',order.id.slice(0,8).toUpperCase()],['Гость',order.name],['Гости',order.guests],['Оплачено',money(order.amount)]]);if(order.assignment){cNotice(root,order.assignment.waiter_id===catalog.user.id?'Этот стол уже ваш':'Стол уже принят',`Стол ${order.assignment.table_name} · ${order.assignment.waiter_name}. Повторное сканирование не меняет ответственного.`);cFooter(root,'Мои столы',()=>openConcept('staff_tables',{},true));return;}const tables=s.data.tables;if(!tables.length){cEmpty(root,'Нет свободных столов','Повторите проверку, когда освободится подходящий стол.');return;}const grid=node('div','concept-tables');let selected='';const assign=button('Выберите стол','primary-button',async()=>{if(!selected)return;busy=true;const restore=buttonLoading(assign,'Назначаем стол…');try{const result=await api('booking_write',{action:'assign_table',token:s.data.token,table:selected});conceptStack=[];openConcept('order',{order:result.order.id},true);}catch(error){cReport(error);}finally{busy=false;restore();}});assign.disabled=true;for(const table of tables){const b=button('','concept-table',()=>{selected=table.id;for(const child of grid.children)child.classList.toggle('selected',child===b);assign.textContent='Посадить за стол '+table.name;assign.disabled=false;});b.disabled=table.seats<order.guests;b.append(node('strong','',table.name),node('small','',table.seats+' места'+(table.zone?' · '+table.zone:'')));grid.append(b);}root.append(grid,assign);}
 function cCalendarView(root,s){const preorders=s.screen==='preorders';cTitle(root,preorders?'Предзаказы ресторана':'Календарь занятости');const values={date:s.args.date||cParts().day,service:s.args.service||'wave'};const date=cField(root,values,'date','Дата','date');date.addEventListener('change',()=>openConcept(s.screen,{...s.args,date:values.date},true));if(!preorders){const select=cSelect(root,values,'service','Направление',[['wave','Волна'],['wake','Вейк'],['hotel','Отель']]);select.addEventListener('change',()=>openConcept('calendar',{...values},true));}if(s.data.slots){for(const slot of s.data.slots){const b=button('','concept-calendar-slot',()=>openConcept('edit',{kind:'save_slot',values:{...slot,start:cParts(slot.starts_at).day+'T'+cParts(slot.starts_at).time}},false));b.append(node('strong','',cParts(slot.starts_at).time+' · '+slot.title),node('span','',slot.occupied+' / '+slot.capacity+' занято'),node('small','',slot.active?'Открыт для записи':'Закрыт'));root.append(b);}if(!s.data.slots.length)cEmpty(root,'Нет опубликованных сеансов','Добавьте расписание и вместимость; занятые ресурсы не будут доступны гостям.');}else{for(const order of s.data.orders||[])cOrderCard(root,order);if(!s.data.orders?.length)cEmpty(root,'На этот день записей нет','Брони и оплаченные предзаказы появятся здесь после оформления.');}if(!preorders)cFooter(root,'Управлять расписанием',()=>openConcept('inventory',{tab:'slots'},true));}
 const cTabs=[['rates','Тарифы'],['slots','Расписание'],['resources','Ресурсы и номера'],['addons','Снаряжение'],['menu','Стоп-лист меню'],['tables','Столы'],['staff','Сотрудники'],['rules','Правила']];
-function cInventory(root,s){cTitle(root,'Услуги и ресурсы');const tabs=node('div','category-rail');const tab=s.args.tab||'rates';for(const [key,title] of cTabs){const b=button(title,'category-chip',()=>{s.args.tab=key;cRender();revealContent($('concept-content'));});b.setAttribute('aria-pressed',String(tab===key));tabs.append(b);}root.append(tabs);const defs={rates:['save_rate','Тариф'],resources:['save_resource','Ресурс'],tables:['save_table','Стол'],staff:['save_staff','Сотрудник'],addons:['save_addon','Снаряжение'],slots:['save_slot','Сеанс']};if(tab==='rules'){cRows(root,[['Оплата',s.data.payments?'Подключена':'Не подключена'],['Удержание',s.data.rules.hold_seconds+' сек.'],['Перенос',s.data.rules.transfers_enabled?'Разрешён по настроенным условиям':'Пока не опубликован'],['Дети в отеле',s.data.rules.children_enabled?'Правило настроено':'Правило не опубликовано']]);cHint(root,'Настройки применяются к новым оформлениям. Секрет платёжного сервиса задаётся в Cloudflare, не в гостевой форме.');cFooter(root,'Изменить правила',()=>openConcept('edit',{kind:'save_rules',values:{...s.data.rules}},false));return;}if(tab==='menu'){for(const item of s.data.menu_items||[]){const row=node('div','concept-menu-stock');const v={available:item.available};row.append(node('strong','',item.name),node('small','',item.category+' · '+item.price));const input=cCheck(row,v,'available',item.available?'Доступно':'В стоп-листе');input.addEventListener('change',()=>cSubmit('menu_status',{item_id:item.id,available:input.checked},()=>{item.available=input.checked;for(const category of catalog.categories)for(const dish of category.items)if(dish.id===item.id)dish.available=input.checked;cRender();},input));root.append(row);}return;}const [kind,label]=defs[tab];if(tab!=='slots'){for(const item of s.data[tab]||[]){const title=item.title||item.name;const detail=item.amount!==undefined?money(item.amount)+(item.unit==='person'?' / человек':item.unit==='night'?' / ночь':''):item.role||item.zone||item.kind||'';root.append(actionRow(title,tab==='resources'?'bed':tab==='tables'?'fork-knife':'gear-six',()=>openConcept('edit',{kind,values:{...item}},false)));if(detail)cHint(root,detail);}if(!s.data[tab]?.length)cHint(root,'Пока нет записей. Добавьте реальные данные комплекса.');}else cHint(root,'В календаре видны существующие сеансы. Новый сеанс проверяется на пересечение ресурсов.');cFooter(root,'Добавить: '+label.toLocaleLowerCase('ru'),()=>openConcept('edit',{kind,values:{}},false));if(tab==='slots'){for(const block of s.data.blocks||[]){const box=node('section','concept-menu-stock');box.append(node('strong','',block.resource_name),node('p','',cStamp(block.starts_at)+' – '+cStamp(block.ends_at)),node('small','',block.reason));const remove=button('Открыть интервал','text-button',()=>confirmAction('Открыть интервал?',block.resource_name+' · '+cStamp(block.starts_at),'Открыть',()=>cSubmit('unblock',{id:block.id},()=>openConcept('inventory',{tab:'slots'},true),remove)));box.append(remove);root.append(box);}}if(tab==='slots')root.append(actionRow('Открыть календарь','calendar-blank',()=>openConcept('calendar',{},true)),actionRow('Закрыть интервал','lock-key',()=>openConcept('edit',{kind:'block',values:{}},false)));}
+function cInventory(root,s){cTitle(root,'Услуги и ресурсы');const tabs=node('div','category-rail');const tab=s.args.tab||'rates';for(const [key,title] of cTabs){const b=button(title,'category-chip',()=>{s.args.tab=key;cRender();revealContent($('concept-content'));});b.setAttribute('aria-pressed',String(tab===key));tabs.append(b);}root.append(tabs);const defs={rates:['save_rate','Тариф'],resources:['save_resource','Ресурс'],tables:['save_table','Стол'],staff:['save_staff','Сотрудник'],addons:['save_addon','Снаряжение'],slots:['save_slot','Сеанс']};if(tab==='rules'){cRows(root,[['Оплата',s.data.payments?'Подключена':'Не подключена'],['Удержание',s.data.rules.hold_seconds+' сек.'],['Перенос',s.data.rules.transfers_enabled?'Разрешён по настроенным условиям':'Пока не опубликован'],['Дети в отеле',s.data.rules.children_enabled?'Правило настроено':'Правило не опубликовано']]);cHint(root,'Настройки применяются к новым оформлениям. Секрет платёжного сервиса задаётся в Cloudflare, не в гостевой форме.');cFooter(root,'Изменить правила',()=>openConcept('edit',{kind:'save_rules',values:{...s.data.rules}},false));return;}if(tab==='menu'){for(const item of s.data.menu_items||[]){const row=node('div','concept-menu-stock');const v={available:item.available};row.append(node('strong','',item.name),node('small','',item.category+' · '+item.price));const input=cCheck(row,v,'available',item.available?'Доступно':'В стоп-листе');input.addEventListener('change',()=>cSubmit('menu_status',{item_id:item.id,available:input.checked},()=>{item.available=input.checked;setDishAvailability(item.id,input.checked);cRender();},input));root.append(row);}return;}const [kind,label]=defs[tab];if(tab!=='slots'){for(const item of s.data[tab]||[]){const title=item.title||item.name;const detail=item.amount!==undefined?money(item.amount)+(item.unit==='person'?' / человек':item.unit==='night'?' / ночь':''):item.role||item.zone||item.kind||'';root.append(actionRow(title,tab==='resources'?'bed':tab==='tables'?'fork-knife':'gear-six',()=>openConcept('edit',{kind,values:{...item}},false)));if(detail)cHint(root,detail);}if(!s.data[tab]?.length)cHint(root,'Пока нет записей. Добавьте реальные данные комплекса.');}else cHint(root,'В календаре видны существующие сеансы. Новый сеанс проверяется на пересечение ресурсов.');cFooter(root,'Добавить: '+label.toLocaleLowerCase('ru'),()=>openConcept('edit',{kind,values:{}},false));if(tab==='slots'){for(const block of s.data.blocks||[]){const box=node('section','concept-menu-stock');box.append(node('strong','',block.resource_name),node('p','',cStamp(block.starts_at)+' – '+cStamp(block.ends_at)),node('small','',block.reason));const remove=button('Открыть интервал','text-button',()=>confirmAction('Открыть интервал?',block.resource_name+' · '+cStamp(block.starts_at),'Открыть',()=>cSubmit('unblock',{id:block.id},()=>openConcept('inventory',{tab:'slots'},true),remove)));box.append(remove);root.append(box);}}if(tab==='slots')root.append(actionRow('Открыть календарь','calendar-blank',()=>openConcept('calendar',{},true)),actionRow('Закрыть интервал','lock-key',()=>openConcept('edit',{kind:'block',values:{}},false)));}
 function cEdit(root,s){const kind=s.args.kind,v=s.args.values||{};s.args.values=v;const data=s.data;const titles={save_rate:'Тариф',save_resource:'Ресурс или номер',save_table:'Стол ресторана',save_staff:'Сотрудник',save_addon:'Снаряжение',save_slot:'Сеанс',block:'Закрыть интервал',save_rules:'Правила услуг',transfer_table:'Передать стол'};cTitle(root,titles[kind]||'Настройки');
  if(['save_rate','save_resource','save_addon'].includes(kind))cSelect(root,v,'service','Направление',[['wave','Волна'],['wake','Вейк'],['hotel','Отель']].filter(([id])=>kind!=='save_addon'||id!=='hotel'));
  if(kind==='save_rate'){cField(root,v,'title','Название');v.price=v.price??(v.amount?String(v.amount/100):'');cField(root,v,'price','Цена в рублях','number');cSelect(root,v,'unit','Единица цены',[['person','За человека'],['session','За сеанс'],['night','За ночь']]);v.duration=v.duration||30;v.max_guests=v.max_guests||1;cField(root,v,'duration','Длительность, минут','number');cField(root,v,'max_guests','Максимум гостей в одной брони','number');cField(root,v,'included','Что включено','text',true);}

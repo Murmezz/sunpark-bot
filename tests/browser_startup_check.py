@@ -5,13 +5,14 @@ from http.server import ThreadingHTTPServer
 import os
 import threading
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from playwright.async_api import async_playwright, expect
 import serve_mini_app as fixture
 from browser_services_check import telegram_mock
 from mini_app_claude import VERSIONED_ASSETS
 from test_app_bookings import BookingHarness
+from test_menu_preview import signed
 
 
 class StartupHandler(fixture.Handler):
@@ -21,7 +22,13 @@ class StartupHandler(fixture.Handler):
         path = urlsplit(self.path).path
         self.requests[path] += 1
         if path == '/fixture-telegram.js':
-            content = telegram_mock(native_back=True) + '''
+            # The dev SDK deliberately skips fragments intended for the real Telegram client.
+            content = '''
+                const launchData = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData');
+                if (launchData) history.replaceState(null, '', location.pathname);
+            ''' + telegram_mock(native_back=True) + '''
+                if (launchData) sdk.initData = launchData;
+                window.__earlyLaunchPresent = !!window.sunparkLaunch;
                 sdk.safeAreaInset={top:32,bottom:16,left:0,right:0};
                 sdk.contentSafeAreaInset={top:56,bottom:0,left:0,right:0};
             '''
@@ -93,8 +100,14 @@ async def run_browser(profile, engine, url):
         page = await context.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        await page.goto(url, wait_until='domcontentloaded')
+        operations = []
+        page.on('request', lambda request: operations.append(request.post_data_json['operation'])
+                if request.method == 'POST' and urlsplit(request.url).path == '/api/app' else None)
+        await page.goto(url + '#tgWebAppData=' + quote(signed(), safe=''), wait_until='domcontentloaded')
         await verify_home(page)
+        assert await page.evaluate('window.__earlyLaunchPresent && !window.sunparkLaunch')
+        assert operations.count('bootstrap') == 1, operations
+        await page.evaluate('document.fonts.ready')
         assert all(StartupHandler.requests[path] == 1 for path in VERSIONED_ASSETS), StartupHandler.requests
         for theme in ['light', 'dark']:
             await page.emulate_media(color_scheme=theme)
@@ -128,11 +141,14 @@ async def run_browser(profile, engine, url):
         await page.close()
 
         warm_page = await context.new_page()
+        warm_operations = []
+        warm_page.on('request', lambda request: warm_operations.append(request.post_data_json['operation'])
+                     if request.method == 'POST' and urlsplit(request.url).path == '/api/app' else None)
         before = StartupHandler.requests.copy()
         await warm_page.goto(url, wait_until='domcontentloaded')
         await verify_home(warm_page)
         assert all(StartupHandler.requests[path] == before[path] for path in VERSIONED_ASSETS), StartupHandler.requests
-        assert StartupHandler.requests['/api/app'] == before['/api/app'] + 1
+        assert warm_operations.count('bootstrap') == 1, warm_operations
         await warm_page.locator('[data-service=restaurant]').click()
         await expect(warm_page.locator('#cart-badge')).to_have_text('2')
         print(engine, 'native back, text, 12px gaps, warm launch and cart persistence passed')
