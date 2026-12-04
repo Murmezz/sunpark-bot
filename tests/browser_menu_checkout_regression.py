@@ -128,7 +128,10 @@ async def check_page(browser, origin, width, height):
         assert variant in await removal.locator("#cart-remove-name").inner_text()
         assert await page.locator("#quantity-value").inner_text() == "3"
         assert await keep.evaluate("e => e === document.activeElement")
-        await page.keyboard.press("Escape")
+        if width == 390:
+            await page.locator("#tg-mock-back-btn").evaluate("button => button.click()")
+        else:
+            await page.keyboard.press("Escape")
         await removal.wait_for(state="hidden")
         assert await page.locator("#dish-dialog").is_visible()
         assert await page.locator("#quantity-value").inner_text() == "3"
@@ -170,7 +173,10 @@ async def check_page(browser, origin, width, height):
         await minus_in_cart.tap()
         await delete.tap()
         assert await cart_count.count() == 0
-        await page.locator("#cart-back").tap()
+        if width == 390:
+            await page.locator("#tg-mock-back-btn").evaluate("button => button.click()")
+        else:
+            await page.locator("#cart-back").tap()
         await page.get_by_role("button", name="Добавить: Брускетты с ростбифом", exact=True).tap()
         await edit_count(item_count, 2)
         await page.locator("#cart-launcher").tap()
@@ -292,7 +298,7 @@ async def check_page(browser, origin, width, height):
         await edit_count(adults, 3)
         assert await adults.inner_text() == "3"
         assert not errors, errors
-        print(f"{width}×{height}: search relevance, keyboard, guest count and checkout regressions OK")
+        print(f"{width}×{height}: search, keyboard, item removal, guest count and checkout regressions OK")
     finally:
         await page.close()
 
