@@ -58,11 +58,23 @@ async def check_page(browser, origin, width, height):
         await page.route("https://sunparkspb.ru/**", lambda route: route.abort())
         await page.goto(origin + "/app-claude")
         await page.locator("#app-shell").wait_for(state="visible")
+        async def shape(selector, expected, shot=None):
+            element = page.locator(selector).first
+            assert await element.is_visible()
+            radius = await element.evaluate("e => getComputedStyle(e).borderTopLeftRadius")
+            assert radius == expected, (selector, radius, expected)
+            assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if shot and os.environ.get("SUNPARK_ROUND_SCREENSHOTS"):
+                await page.wait_for_timeout(240)
+                await page.screenshot(path=f"/tmp/sp-round-{width}-{shot}.png")
+
+        await shape(".direction-grid .service-card", "26px", "home")
         async def edit_count(trigger, number):
             before = await trigger.inner_text()
             await trigger.click()
             editor = page.locator("#quantity-editor")
             await editor.wait_for(state="visible")
+            await shape("#quantity-editor", "32px")
             field = page.locator("#quantity-editor-input")
             assert await field.input_value() == before
             assert await field.evaluate("e=>e.selectionStart===e.value.length && e.selectionEnd===e.value.length")
@@ -83,10 +95,14 @@ async def check_page(browser, origin, width, height):
         restaurant = page.locator("#home-services [data-service=restaurant]")
         menu = page.locator("#restaurant-menu")
         await restaurant.click()
+        await shape("#restaurant-menu", "26px", "restaurant")
         assert "Открыть меню" in await menu.inner_text()
         assert "Полная оплата" not in await menu.inner_text()
         await menu.click()
         await page.locator(".item-open").first.wait_for()
+        await shape("#menu-search", "999px")
+        await shape(".items .item-row", "26px", "menu")
+        assert await page.locator("#categories").evaluate("e => ['auto','scroll'].includes(getComputedStyle(e).overflowX)")
         shortcut = page.get_by_role("button", name="Поиск по меню", exact=True)
         assert not await shortcut.is_visible()
         await page.wait_for_function("""() => {
@@ -115,6 +131,7 @@ async def check_page(browser, origin, width, height):
                    document.getElementById('app-scroll').scrollTop === 0""")
         await page.get_by_role("button", name="Бар", exact=True).click()
         await page.locator(".item-open").filter(has_text="Эль Капулько").click()
+        await shape("#dish-dialog", "32px", "dish")
         assert await page.locator("#dish-price").is_hidden()
         assert await page.locator("#dish-description-heading").is_hidden()
         assert await page.locator("#dish-option-list input").count() == 2
@@ -123,6 +140,7 @@ async def check_page(browser, origin, width, height):
         assert await page.locator("#dish-dialog").is_visible()
         assert await page.locator("#quantity-value").inner_text() == "3"
         await edit_count(page.locator("#quantity-value"), None)
+        await shape("#cart-remove-dialog", "32px", "delete")
         assert "Эль Капулько" in await removal.inner_text()
         variant = await page.locator("#dish-option-list .option-label > span").nth(1).inner_text()
         assert variant in await removal.locator("#cart-remove-name").inner_text()
@@ -155,6 +173,8 @@ async def check_page(browser, origin, width, height):
         initial = await page.evaluate("key=>JSON.parse(localStorage.getItem(key))", cart_key)
         assert initial["lines"][0]["quantity"] == 2
         await page.locator("#cart-launcher").click()
+        await shape(".cart-summary", "26px", "cart")
+        await shape(".cart-stepper", "999px")
         cart_count = page.locator(".cart-stepper .quantity-value")
         await edit_count(cart_count, 3)
         assert await page.locator("#cart-total").inner_text() == "2 220 ₽"
