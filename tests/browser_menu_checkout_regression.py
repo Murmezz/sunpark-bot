@@ -141,6 +141,30 @@ async def check_page(browser, origin, width, height):
         await restaurant.click()
         await menu.click()
         assert await page.locator("#cart-launcher-total").inner_text() == "740 ₽"
+        field = page.locator("#search")
+        await field.wait_for(state="visible")
+        await page.wait_for_timeout(350)  # let the menu enter animation settle
+        hit = await field.bounding_box()
+        await page.touchscreen.tap(hit["x"]+hit["width"]/2, hit["y"]+hit["height"]/2)
+        assert await field.evaluate("e=>e===document.activeElement && getComputedStyle(e).outlineStyle==='none'")
+        assert await page.locator("#menu-search").evaluate("e=>getComputedStyle(e).outlineStyle==='solid'")
+
+        # Android can shrink only its visual viewport, leaving the field focused on dismissal.
+        await page.evaluate("""() => {
+            Object.defineProperty(visualViewport, 'height',
+                {configurable:true, get:()=>innerHeight-280});
+            visualViewport.dispatchEvent(new Event('resize'));
+        }""")
+        await page.locator("#cart-launcher").wait_for(state="hidden")
+        await page.keyboard.insert_text("вино")
+        assert "Совиньон Блан" in await page.locator("#items").inner_text()
+        assert await page.locator("#cart-launcher").is_hidden()
+        await page.evaluate("""() => {
+            delete visualViewport.height;
+            visualViewport.dispatchEvent(new Event('resize'));
+        }""")
+        await page.locator("#cart-launcher").wait_for(state="visible")
+        assert await page.locator("#cart-launcher-total").inner_text() == "740 ₽"
         assert not errors, errors
         print(f"{width}×{height}: search, variant card, cart back, unavailable payment and paid-item reconciliation OK")
     finally:

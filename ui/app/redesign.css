@@ -201,6 +201,8 @@ input[aria-invalid=true], #concept-content .field-input[aria-invalid=true] { bor
 #menu-hub > .page-title { margin: 8px 0 16px; }
 .search { min-height: 50px; border-radius: 14px; margin: 12px 0; padding: 0 14px; background: var(--surface); border: 1px solid var(--line); }
 .search input { min-height: 48px; padding: 10px 0; background: transparent; border: 0; box-shadow: none; }
+/* The whole search control already has a visible :focus-within outline. */
+#menu-search input:focus { outline: none; }
 .search .icon { width: 21px; height: 21px; }
 #groups.group-tabs, #concept-content .group-tabs, .group-tabs {
   display: flex; gap: 4px; padding: 4px; margin: 12px 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); overflow-x: auto;
@@ -330,6 +332,8 @@ body[data-design] { position: fixed; inset: 0; min-height: 0; padding: 0; overfl
 body.has-cart #app-scroll { padding-bottom: 92px; }
 body.chat-open #app-scroll { padding-bottom: 0; }
 body.is-keyboard-open #app-scroll { bottom: auto; height: var(--viewport-height); }
+body.is-keyboard-open #cart-launcher { display: none; }
+body.has-cart.is-keyboard-open #app-scroll { padding-bottom: 20px; }
 body.modal-open #app-scroll { overflow-y: hidden; }
 dialog, .concept-wheel, .wheel-column, #chat-log { overscroll-behavior-y: none; }
 body.chat-typing { --nav-clearance: 0px; }
