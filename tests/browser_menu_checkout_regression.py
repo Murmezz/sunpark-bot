@@ -59,12 +59,20 @@ async def check_page(browser, origin, width, height):
         await page.goto(origin + "/app-claude")
         await page.locator("#app-shell").wait_for(state="visible")
         async def edit_count(trigger, number):
+            before = await trigger.inner_text()
             await trigger.click()
             editor = page.locator("#quantity-editor")
             await editor.wait_for(state="visible")
             field = page.locator("#quantity-editor-input")
-            assert await field.input_value() == ""
-            await field.fill(str(number))
+            assert await field.input_value() == before
+            assert await field.evaluate("e=>e.selectionStart===e.value.length && e.selectionEnd===e.value.length")
+            if number is None:
+                for _ in before:
+                    await field.press("Backspace")
+                assert await field.input_value() == ""
+                assert await field.get_attribute("placeholder") == "0"
+            else:
+                await field.fill(str(number))
             await editor.get_by_role("button", name="Готово", exact=True).click()
             await editor.wait_for(state="hidden")
 
@@ -110,7 +118,7 @@ async def check_page(browser, origin, width, height):
         await edit_count(page.locator("#quantity-value"), 3)
         assert await page.locator("#dish-dialog").is_visible()
         assert await page.locator("#quantity-value").inner_text() == "3"
-        await edit_count(page.locator("#quantity-value"), 0)
+        await edit_count(page.locator("#quantity-value"), None)
         assert await page.locator("#quantity-value").inner_text() == "0"
         await page.locator("#close-dialog").click()
         await page.get_by_role("button", name="Еда", exact=True).click()
@@ -151,8 +159,13 @@ async def check_page(browser, origin, width, height):
         await guests.tap()
         field = page.locator("#quantity-editor-input")
         assert await field.get_attribute("inputmode") == "numeric"
-        assert await field.evaluate("e=>e===document.activeElement && !e.value && e.selectionStart===e.selectionEnd")
-        assert await field.get_attribute("placeholder") == "1"
+        assert await field.evaluate("e=>e===document.activeElement && e.value==='1' && e.selectionStart===1 && e.selectionEnd===1")
+        await field.press("Backspace")
+        assert await field.input_value() == ""
+        assert await field.get_attribute("placeholder") == "0"
+        assert await field.evaluate("e=>getComputedStyle(e).caretColor==='rgba(0, 0, 0, 0)'")
+        await field.press("Enter")
+        assert await page.get_by_text("Введите число от 1 до 200.", exact=True).is_visible()
         if os.environ.get("SUNPARK_QUANTITY_SCREENSHOT"):
             await page.wait_for_timeout(280)
             await page.screenshot(path=f"/tmp/sp-quantity-editor-{width}.png")

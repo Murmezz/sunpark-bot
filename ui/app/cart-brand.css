@@ -72,6 +72,7 @@
 }
 #quantity-editor-input:focus { outline: none; border-color: var(--green); }
 #quantity-editor-input::placeholder { color: var(--muted); opacity: 1; }
+#quantity-editor-input:placeholder-shown { caret-color: transparent; }
 #quantity-editor-error { margin: 0; font-size: 13px; color: var(--ink); }
 #quantity-editor .primary-button { width: 100%; margin: 0; }
 @media (prefers-reduced-motion: reduce) {

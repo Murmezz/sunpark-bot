@@ -58,10 +58,11 @@
     $('quantity-editor-current').textContent=`От ${min} до ${max}`;
     $('quantity-editor-error').hidden=true;
     input.removeAttribute('aria-invalid');
-    input.value='';input.placeholder=String(current);
+    input.value=String(current);input.placeholder='0';
     if(quantityEdit.ownsScroll)lockMenuScroll();
     quantityEditor.showModal();
     input.focus({preventScroll:true});
+    input.setSelectionRange(input.value.length,input.value.length);
     updateBackButton();
   }
   function finishQuantityEditor() {
@@ -96,7 +97,7 @@
   $('quantity-editor-form').addEventListener('submit',e=>{
     e.preventDefault();if(!quantityEdit)return;
     const {current,min,max,apply}=quantityEdit,input=$('quantity-editor-input');
-    const value=input.value===''?current:Number(input.value);
+    const value=Number(input.value);
     if(!Number.isSafeInteger(value)||value<min||value>max) {
       const error=$('quantity-editor-error');
       error.textContent=`Введите число от ${min} до ${max}.`;error.hidden=false;
