@@ -50,15 +50,18 @@
   background: color-mix(in srgb, currentColor 8%, transparent);
   color: inherit; text-align: center;
 }
-#quantity-editor {
-  inset: clamp(12px, calc((var(--viewport-height, 100dvh) - 276px) / 2), 170px) 0 auto;
-  margin: 0 auto; width: min(390px, calc(100% - 32px));
+#quantity-editor, #cart-remove-dialog {
+  width: min(390px, calc(100% - 32px));
   max-height: calc(var(--viewport-height, 100dvh) - 24px);
   padding: 20px; border: 1px solid var(--line); border-radius: 22px;
   background: var(--surface); color: var(--ink);
   box-shadow: 0 22px 65px #0005;
 }
-#quantity-editor::backdrop { background: #04120b99; backdrop-filter: blur(3px); }
+#quantity-editor {
+  inset: clamp(12px, calc((var(--viewport-height, 100dvh) - 276px) / 2), 170px) 0 auto;
+  margin: 0 auto;
+}
+#quantity-editor::backdrop, #cart-remove-dialog::backdrop { background: #04120b99; backdrop-filter: blur(3px); }
 #quantity-editor-form { display: grid; gap: 12px; }
 .quantity-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .quantity-editor-heading h2 { margin: 0; font-size: clamp(18px, 5.2vw, 21px); line-height: 1.16; }
@@ -79,3 +82,11 @@
   :is(.number-stepper,.cart-stepper,.item-actions) .icon-button,
   .quantity-controls button:not(.quantity-value) { transition: none; }
 }
+
+#cart-remove-dialog { inset: 0; margin: auto; }
+#cart-remove-dialog::before { display: none; }
+#cart-remove-title { margin: 0; padding: 0; font-size: 21px; }
+#cart-remove-name { margin: 8px 0 18px; color: var(--muted); overflow-wrap: anywhere; }
+.cart-remove-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#cart-remove-dialog .cart-remove-actions button { min-height: 44px; margin: 0; padding: 9px 10px; }
+#cart-remove-confirm { background: #aa382f; color: white; border-color: #aa382f; }

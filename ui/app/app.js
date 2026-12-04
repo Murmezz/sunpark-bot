@@ -48,7 +48,49 @@
   }
   function arrow() {return icon('caret-right');}
   document.querySelectorAll('[data-icon]').forEach(element=>{const name=element.dataset.icon;element.style.maskImage=`url(/app/icons/${name}.svg)`;element.style.webkitMaskImage=`url(/app/icons/${name}.svg)`;});
-  const quantityEditor=$('quantity-editor');
+  const quantityEditor=$('quantity-editor'),removeDialog=$('cart-remove-dialog');
+  let pendingRemoval=null;
+  function requestCartRemoval(key,closeProduct=false) {
+    const line=cart.get(key),product=line&&lineProduct(line);
+    if(!product||removeDialog.open)return;
+    const {item,option}=product;
+    $('cart-remove-name').textContent=[item.cart_name||item.name,option.label].filter(Boolean).join(' · ');
+    pendingRemoval={key,closeProduct,ownsScroll:!menuScroll};
+    if(pendingRemoval.ownsScroll)lockMenuScroll();
+    removeDialog.showModal();
+    updateBackButton();
+  }
+  function finishCartRemoval() {
+    if(!pendingRemoval)return;
+    const {ownsScroll}=pendingRemoval;
+    pendingRemoval=null;
+    if(ownsScroll)unlockMenuScroll();
+    updateBackButton();
+  }
+  function closeCartRemoval() {
+    if(removeDialog.open)removeDialog.close();
+    finishCartRemoval();
+  }
+  $('cart-remove-cancel').addEventListener('click',closeCartRemoval);
+  removeDialog.addEventListener('cancel',e=>{e.preventDefault();closeCartRemoval();});
+  removeDialog.addEventListener('close',()=>{if(!removeDialog.open)finishCartRemoval();});
+  removeDialog.addEventListener('click',e=>{
+    if(e.target!==removeDialog)return;
+    const r=removeDialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeCartRemoval();
+  });
+  $('cart-remove-confirm').addEventListener('click',()=>{
+    if(!pendingRemoval)return;
+    const {key,closeProduct}=pendingRemoval;
+    closeCartRemoval();
+    if(!cart.delete(key))return;
+    const saved=saveCart();
+    renderCart();
+    if(closeProduct)closeDish();
+    else if(dialog.open)$('dish-add').focus({preventScroll:true});
+    if(cartOpen&&!dialog.open)$('cart-title').focus({preventScroll:true});
+    if(saved)toast('Блюдо удалено из корзины');
+  });
   let quantityEdit=null;
   function openQuantityEditor(title,current,min,max,apply) {
     if(quantityEditor.open)return;
@@ -139,7 +181,7 @@
   }
   function updateBackButton() {
     try {
-      const canGoBack = quantityEditor.open || dialog.open || $('picker-dialog').open || cartOpen || appView !== 'home';
+      const canGoBack = removeDialog.open || quantityEditor.open || dialog.open || $('picker-dialog').open || cartOpen || appView !== 'home';
       if (canGoBack && (!refinedDesign || nativeBackAvailable)) tg?.BackButton.show();
       else tg?.BackButton.hide();
     } catch (_) {}
@@ -230,7 +272,7 @@
       const productButton=button('','cart-product',()=>showDish(item,category,key));productButton.setAttribute('aria-label','Состав: '+title);productButton.append(node('span','cart-row-name',title),node('span','cart-row-price',sum));
       const controls=node('div','cart-stepper');
       for(const delta of [-1,1]){const b=button('','icon-button',()=>adjustCartLine(key,delta));b.dataset.change=delta;b.setAttribute('aria-label',(delta<0?(line.quantity===1?'Удалить: ':'Уменьшить: '):'Увеличить: ')+title);b.disabled=delta>0&&(line.quantity>=99||item.available===false);b.append(icon(delta<0?'minus':'plus'));controls.append(b);if(delta<0){const n=quantityValue(line.quantity,'Изменить количество: '+title,()=>editProductQuantity(item,option));controls.append(n);}}
-      const remove=button('','icon-button cart-line-remove',()=>{cart.delete(key);saveCart();renderCart();$('cart-title').focus({preventScroll:true});});remove.setAttribute('aria-label','Удалить: '+title);remove.append(icon('trash'));
+      const remove=button('','icon-button cart-line-remove',()=>requestCartRemoval(key));remove.setAttribute('aria-label','Удалить: '+title);remove.append(icon('trash'));
       row.append(productButton,controls,remove);$('cart-items').append(row);
     }
     updateMenuQuantities();if(dialog.open)updateDishAction();
@@ -239,9 +281,10 @@
     const key=cartKey(item.id,option.id),line=cart.get(key),previous=line?.quantity||0;
     quantity=Math.max(0,Math.min(99,quantity));
     if(quantity===previous)return;
+    if(quantity===0){requestCartRemoval(key);return;}
     if(quantity>previous&&item.available===false){toast('Блюдо временно недоступно');return;}
     if(!line&&cart.size>=300){toast('Сначала удалите ненужные позиции из корзины.');return;}
-    if(quantity)cart.set(key,{itemId:item.id,optionId:option.id,quantity});else cart.delete(key);
+    cart.set(key,{itemId:item.id,optionId:option.id,quantity});
     saveCart();renderCart();
   }
   function editProductQuantity(item,option){
@@ -252,7 +295,7 @@
     const line=cart.get(key),product=line&&lineProduct(line);if(!product)return;
     setProductQuantity(product.item,product.option,line.quantity+delta);
   }
-  function adjustCartLine(key,delta){changeCartLine(key,delta);const row=[...$('cart-items').children].find(e=>e.dataset.cartKey===key);(row?.querySelector(`[data-change="${delta}"]`)||$('cart-title')).focus({preventScroll:true});}
+  function adjustCartLine(key,delta){changeCartLine(key,delta);if(removeDialog.open)return;const row=[...$('cart-items').children].find(e=>e.dataset.cartKey===key);(row?.querySelector(`[data-change="${delta}"]`)||$('cart-title')).focus({preventScroll:true});}
   function openCart() {
     if(!catalog||cartOpen) return;
     closeDish(); cartScroll=pageScrollTop(); cartOrigin=appView; cartOpen=true;setView('cart');
@@ -450,10 +493,7 @@
   });
   $('quantity-minus').addEventListener('click',()=>changeQuantity(-1));
   $('quantity-plus').addEventListener('click',()=>changeQuantity(1));
-  $('dish-remove').addEventListener('click',()=>{
-    const key=selectedDishKey();if(!cart.has(key))return;
-    cart.delete(key); const saved=saveCart(); renderCart(); closeDish(); if(saved) toast('Блюдо удалено из корзины');
-  });
+  $('dish-remove').addEventListener('click',()=>requestCartRemoval(selectedDishKey(),true));
   $('cart-launcher').addEventListener('click',openCart);
   $('cart-back').addEventListener('click',closeCart);
   $('cart-clear').addEventListener('click',()=>{$('cart-clear-confirm').hidden=false;$('cart-clear').hidden=true;});
@@ -530,7 +570,8 @@
     if(view!==previous&&!['native','concept','chat'].includes(view))revealContent($(view+'-view'));
   }
   function goBack() {
-    if(quantityEditor.open)closeQuantityEditor();
+    if(removeDialog.open)closeCartRemoval();
+    else if(quantityEditor.open)closeQuantityEditor();
     else if($('picker-dialog').open)closePicker();
     else if(dialog.open)closeDish();
     else if(appView==='concept')conceptBack();

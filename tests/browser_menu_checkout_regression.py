@@ -76,6 +76,10 @@ async def check_page(browser, origin, width, height):
             await editor.get_by_role("button", name="Готово", exact=True).click()
             await editor.wait_for(state="hidden")
 
+        removal = page.get_by_role("dialog", name="Убрать из корзины?")
+        keep = removal.get_by_role("button", name="Оставить")
+        delete = removal.get_by_role("button", name="Удалить", exact=True)
+
         restaurant = page.locator("#home-services [data-service=restaurant]")
         menu = page.locator("#restaurant-menu")
         await restaurant.click()
@@ -119,8 +123,25 @@ async def check_page(browser, origin, width, height):
         assert await page.locator("#dish-dialog").is_visible()
         assert await page.locator("#quantity-value").inner_text() == "3"
         await edit_count(page.locator("#quantity-value"), None)
+        assert "Эль Капулько" in await removal.inner_text()
+        variant = await page.locator("#dish-option-list .option-label > span").nth(1).inner_text()
+        assert variant in await removal.locator("#cart-remove-name").inner_text()
+        assert await page.locator("#quantity-value").inner_text() == "3"
+        assert await keep.evaluate("e => e === document.activeElement")
+        await page.keyboard.press("Escape")
+        await removal.wait_for(state="hidden")
+        assert await page.locator("#dish-dialog").is_visible()
+        assert await page.locator("#quantity-value").inner_text() == "3"
+        await edit_count(page.locator("#quantity-value"), None)
+        await delete.tap()
         assert await page.locator("#quantity-value").inner_text() == "0"
-        await page.locator("#close-dialog").click()
+        await page.locator("#quantity-plus").tap()
+        await page.locator("#dish-remove").tap()
+        await keep.tap()
+        assert await page.locator("#quantity-value").inner_text() == "1"
+        await page.locator("#dish-remove").tap()
+        await delete.tap()
+        await page.locator("#dish-dialog").wait_for(state="hidden")
         await page.get_by_role("button", name="Еда", exact=True).click()
         await page.get_by_role("button", name="Добавить: Брускетты с ростбифом", exact=True).click()
         item_count = page.get_by_role("button", name="Изменить количество: Брускетты с ростбифом", exact=True)
@@ -135,6 +156,24 @@ async def check_page(browser, origin, width, height):
         await edit_count(cart_count, 3)
         assert await page.locator("#cart-total").inner_text() == "2 220 ₽"
         await edit_count(cart_count, 2)
+        await page.locator(".cart-line-remove").tap()
+        assert "Брускетты с ростбифом" in await removal.inner_text()
+        await keep.tap()
+        assert await cart_count.inner_text() == "2"
+        minus_in_cart = page.locator('.cart-stepper [data-change="-1"]')
+        await minus_in_cart.tap()
+        assert await cart_count.inner_text() == "1"
+        assert await removal.is_hidden()
+        await minus_in_cart.tap()
+        await keep.tap()
+        assert await cart_count.inner_text() == "1"
+        await minus_in_cart.tap()
+        await delete.tap()
+        assert await cart_count.count() == 0
+        await page.locator("#cart-back").tap()
+        await page.get_by_role("button", name="Добавить: Брускетты с ростбифом", exact=True).tap()
+        await edit_count(item_count, 2)
+        await page.locator("#cart-launcher").tap()
         checkout = page.locator("#preorder-checkout")
         await checkout.click()
         await page.locator("#concept-arrival").wait_for()
