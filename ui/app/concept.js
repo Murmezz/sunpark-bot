@@ -67,7 +67,46 @@ function cField(root, values, key, label, type = 'text', optional = false) {
 }
 function cSelect(root,v,key,label,values){const box=node('div','form-field'),l=node('label','field-label',label),input=node('select','field-input');input.id='concept-'+key;l.htmlFor=input.id;for(const [value,text] of values){const option=node('option','',text);option.value=String(value);option.selected=String(v[key])===String(value);input.append(option);}if(!values.some(([value])=>String(value)===String(v[key])))v[key]=values[0]?.[0]||'';input.value=String(v[key]);input.addEventListener('change',()=>{v[key]=input.value;cSaveDraft();});box.append(l,input);root.append(box);return input;}
 function cCheck(root,v,key,label){const l=node('label','concept-check'),i=node('input');i.type='checkbox';i.checked=!!v[key];i.addEventListener('change',()=>v[key]=i.checked);l.append(i,node('span','',label));root.append(l);return i;}
-function cCounter(root,v,key,label,min=1,max=200,onchange){const row=node('div','concept-counter'),controls=node('div','number-stepper');row.append(node('span','',label));const output=node('output','',v[key]??min);const down=button('','icon-button',()=>change(-1)),up=button('','icon-button',()=>change(1));down.append(icon('minus'));up.append(icon('plus'));down.setAttribute('aria-label','Уменьшить: '+label);up.setAttribute('aria-label','Увеличить: '+label);function change(delta){v[key]=Math.max(min,Math.min(max,Number(v[key]??min)+delta));output.textContent=v[key];down.disabled=v[key]<=min;up.disabled=v[key]>=max;cSaveDraft();if(delta!==0)onchange?.();}controls.append(down,output,up);row.append(controls);root.append(row);change(0);return row;}
+function cCounter(root,v,key,label,min=1,max=200,onchange,editable=false){
+  const row=node('div','concept-counter');
+  const controls=node('div',editable?'number-stepper editable-stepper':'number-stepper');
+  row.append(node('span','',label));
+  const output=editable?node('input','stepper-value'):node('output');
+  if(editable){
+    output.type='text';
+    output.inputMode='numeric';
+    output.autocomplete='off';
+    output.setAttribute('aria-label','Количество гостей');
+  }
+  const down=button('','icon-button',()=>setValue(v[key]-1,true));
+  const up=button('','icon-button',()=>setValue(v[key]+1,true));
+  down.append(icon('minus'));up.append(icon('plus'));
+  down.setAttribute('aria-label','Уменьшить: '+label);
+  up.setAttribute('aria-label','Увеличить: '+label);
+  function setValue(value,show,notify=true){
+    const previous=v[key];
+    v[key]=Math.max(min,Math.min(max,Number(value)||min));
+    if(editable){if(show)output.value=String(v[key]);}
+    else output.textContent=String(v[key]);
+    down.disabled=v[key]<=min;up.disabled=v[key]>=max;cSaveDraft();
+    if(notify&&v[key]!==previous)onchange?.();
+  }
+  if(editable){
+    output.addEventListener('focus',()=>output.select());
+    output.addEventListener('input',()=>{
+      const digits=output.value.replace(/[^0-9]/g,'');
+      if(digits!==output.value)output.value=digits;
+      if(digits)setValue(digits,false);
+    });
+    output.addEventListener('blur',()=>setValue(v[key],true,false));
+    output.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){event.preventDefault();output.blur();}
+    });
+  }
+  controls.append(down,output,up);row.append(controls);root.append(row);
+  setValue(v[key]??min,true,false);
+  return row;
+}
 function cChoice(root,title,detail,price,selected,action){const b=button('','concept-choice'+(selected?' selected':''),action);b.setAttribute('aria-pressed',String(selected));const copy=node('span');copy.append(node('strong','',title));if(detail)copy.append(node('small','',detail));b.append(icon(selected?'check-circle':'circle'),copy,node('b','',price));root.append(b);return b;}
 function cOrderCard(root,order){const b=button('','concept-order',()=>openConcept('order',{order:order.id}));const head=node('div'),status=node('span','concept-tag',conceptStatus[order.status]||order.status);refinedTag(status,order.status);head.append(node('strong','',conceptLabels[order.service]||order.service),status);b.append(head,node('p','',order.service==='hotel'?displayDate(order.data.arrival)+' – '+displayDate(order.data.departure):cStamp(order.starts_at)),node('small','',order.data.title||''),node('b','',money(order.amount)));root.append(b);return b;}
 function cPhoto(root,service){if(!service?.photos?.length)return;let index=0;const frame=node('figure','concept-photo');let image=serviceImage(service.photos[0],service.id==='hotel'?'Интерьер SunPark Hotel':service.title);const prev=button('','concept-photo-prev',()=>move(-1)),next=button('','concept-photo-next',()=>move(1)),count=node('figcaption','','1 / '+service.photos.length);prev.append(icon('arrow-left'));next.append(icon('arrow-right'));prev.setAttribute('aria-label','Предыдущее фото');next.setAttribute('aria-label','Следующее фото');function move(delta){index=(index+delta+service.photos.length)%service.photos.length;const replacement=serviceImage(service.photos[index],service.id==='hotel'?'Интерьер SunPark Hotel':service.title);image.replaceWith(replacement);image=replacement;frame.classList.remove('image-missing');count.textContent=(index+1)+' / '+service.photos.length;}frame.append(image,node('span','photo-fallback','Фото временно недоступно'),prev,next,count);root.append(frame);}
@@ -260,7 +299,7 @@ function cHotelDates(root,s){const v=s.values;let earliestDeparture;
  cTitle(root,'Даты и гости');cHint(root,'Проверим подходящий номер на весь период проживания.');const arrival=button(v.arrival?displayDate(v.arrival):'Дата заезда','date-control',()=>cPickCalendar('Дата заезда',v.arrival,null,date=>{v.arrival=date;if(v.departure&&v.departure<=date)v.departure='';cSaveDraft();cRender();}));const departure=button(v.departure?displayDate(v.departure):'Дата выезда','date-control',()=>cPickCalendar('Дата выезда',v.departure,null,date=>{if(date<=v.arrival){toast('Выезд должен быть позже заезда');return;}v.departure=date;cSaveDraft();cRender();},undefined,earliestDeparture));root.append(arrival,departure);refinedHotelRange(root,arrival,departure,v);cCounter(root,v,'guests','Взрослые',1,20);if(s.data.rules.children_enabled){v.child_count=v.children?.length||0;cCounter(root,v,'child_count','Дети',0,10,()=>{v.children=Array.from({length:v.child_count},(_,i)=>v.children?.[i]??null);cRender();});for(let i=0;i<(v.children||[]).length;i++){const ageKey='child_age_'+i,value={[ageKey]:v.children[i]??''};const field=cSelect(root,value,ageKey,`Возраст ребёнка ${i+1}`,[['','Укажите возраст'],...Array.from({length:18},(_,n)=>[n,n===0?'Меньше года':n+' лет'])]);field.addEventListener('change',()=>{v.children[i]=value[ageKey]===''?null:Number(value[ageKey]);cSaveDraft();});}}else cHint(root,'Для размещения с детьми уточните действующие условия отеля в контактах.');cFooter(root,'Показать свободные номера',()=>{if(!v.arrival||!v.departure){toast('Выберите заезд и выезд');return;}openConcept('rooms',{},false,v);});}
 function cRooms(root,s){const v=s.values;cTitle(root,'Свободные номера',displayDate(v.arrival)+' – '+displayDate(v.departure)+' · '+s.data.nights+' ночи');if(!s.data.rooms.length){cEmpty(root,'Нет подходящих номеров','На весь выбранный период подходящего размещения нет. Можно изменить даты или гостей.','bed');cFooter(root,'Изменить даты',conceptBack);return;}const grouped=new Map();for(const room of s.data.rooms){if(!grouped.has(room.rate_id))grouped.set(room.rate_id,[]);grouped.get(room.rate_id).push(room);}for(const rooms of grouped.values()){const room=rooms[0];const box=node('article','concept-room');box.append(node('h2','',room.title));cHint(box,room.included);cHint(box,`Подходит для ${v.guests+(v.children?.length||0)} гостей · доступно ${rooms.length}`);cTotal(box,room.amount,'За весь период');box.append(button('Выбрать номер','primary-button',()=>{v.room=room.id;v.category=room.rate_id;openConcept('contacts',{},false,v);}));root.append(box);}cHint(root,refinedDesign?'В карточках указана стоимость за весь выбранный период.':'Фотографии интерьеров доступны на странице отеля; они не привязаны к категории без проверки.');}
 function cContacts(root,s){const v=s.values;cTitle(root,'Ваши контакты');cHint(root,'Для брони и уведомлений о посещении.');cField(root,v,'name','Имя');cField(root,v,'phone','Телефон','tel');cFooter(root,'Проверить бронь',()=>openConcept('review',{},false,v));}
-function cArrival(root,s){const v=s.values;cTitle(root,'Когда вас ждать?');const now=cParts(Date.now()/1000+3600);if(!v.arrival)v.arrival=now.day+'T'+now.time;cField(root,v,'arrival','Приход по московскому времени','datetime-local');cCounter(root,v,'guests','Гостей',1,200);cField(root,v,'name','Имя');cField(root,v,'phone','Телефон','tel');cNotice(root,'Стол назначат при посадке','Покажите оплаченный QR официанту. Он выберет стол и примет ваш предзаказ.');cFooter(root,'Проверить предзаказ',()=>{v.items=[...cart.values()].map(line=>({...line}));openConcept('review',{},false,v);});}
+function cArrival(root,s){const v=s.values;cTitle(root,'Когда вас ждать?');const now=cParts(Date.now()/1000+3600);if(!v.arrival)v.arrival=now.day+'T'+now.time;cField(root,v,'arrival','Приход по московскому времени','datetime-local');cCounter(root,v,'guests','Гостей',1,200,undefined,true);cField(root,v,'name','Имя');cField(root,v,'phone','Телефон','tel');cNotice(root,'Стол назначат при посадке','Покажите оплаченный QR официанту. Он выберет стол и примет ваш предзаказ.');cFooter(root,'Проверить предзаказ',()=>{v.items=[...cart.values()].map(line=>({...line}));openConcept('review',{},false,v);});}
 function cQuoteRows(root,quote){if(quote.service==='hotel')cRows(root,[['Проживание',displayDate(quote.data.arrival)+' – '+displayDate(quote.data.departure)],['Номер',quote.data.title],['Гости',quote.guests],['Завтрак','Включён']]);else cRows(root,[...(!refinedDesign||conceptState?.screen!=='order'?[['Направление',conceptLabels[quote.service]]]:[]),['Дата и время',cStamp(quote.starts_at)],['Гости',quote.guests],...(quote.kind==='booking'?[['Формат',quote.data.title]]:[])]);if(quote.data.items)for(const line of quote.data.items)cRows(root,[[line.name+(line.option?' · '+line.option:''),line.quantity+' × '+money(line.amount)]]);for(const addon of quote.addons||[])cRows(root,[[addon.title,addon.quantity+' × '+money(addon.amount)]]);}
 function cReview(root,s){const q=s.data,v=s.values;cTitle(root,q.kind==='preorder'?'Проверка предзаказа':'Проверка брони');cQuoteRows(root,q);cRows(root,[['Имя',q.name],['Телефон',q.phone]]);cTotal(root,q.amount,'К оплате');if(!q.payments){cNotice(root,'Оплата пока недоступна','Оформление откроется после подключения платёжного сервиса. Данные не отправляются менеджеру.');return;}const pay=cFooter(root,'Оплатить · '+money(q.amount),()=>{v.expected_amount=q.amount;cSubmit('checkout',v,result=>cOpenInvoice(result.order,result.invoice_url),pay);});}
 function cClearPaidCart(order){

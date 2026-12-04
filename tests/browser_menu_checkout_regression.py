@@ -19,6 +19,7 @@ async def check_page(browser, origin, width, height):
     try:
         page.set_default_timeout(7000)
         requests = []
+        quoted_guests = []
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         catalog_gate = asyncio.Event()
@@ -40,6 +41,7 @@ async def check_page(browser, origin, width, height):
                 await catalog_gate.wait()
             if op == "booking_read":
                 if action == "quote":
+                    quoted_guests.append(req["values"]["guests"])
                     return await route.fulfill(json={**paid, "payments": False})
                 if action == "plans":
                     return await route.fulfill(json={"orders": [paid]})
@@ -105,6 +107,35 @@ async def check_page(browser, origin, width, height):
         checkout = page.locator("#preorder-checkout")
         await checkout.click()
         await page.locator("#concept-arrival").wait_for()
+        guests = page.get_by_role("textbox", name="Количество гостей", exact=True)
+        plus = page.get_by_role("button", name="Увеличить: Гостей", exact=True)
+        minus = page.get_by_role("button", name="Уменьшить: Гостей", exact=True)
+        assert await guests.get_attribute("inputmode") == "numeric"
+        assert await guests.input_value() == "1"
+        resting_color = await plus.evaluate("e=>getComputedStyle(e).backgroundColor")
+        await plus.tap()
+        assert await guests.input_value() == "2"
+        assert await plus.evaluate("e=>getComputedStyle(e).backgroundColor") == resting_color
+        await minus.tap()
+        assert await guests.input_value() == "1"
+        assert await minus.evaluate("e=>getComputedStyle(e).backgroundColor") == resting_color
+        await guests.tap()
+        assert await guests.evaluate("e=>e===document.activeElement")
+        await guests.fill("12")
+        await guests.press("Enter")
+        assert await guests.input_value() == "12"
+        await plus.tap()
+        assert await guests.input_value() == "13"
+        await guests.fill("999")
+        await guests.press("Enter")
+        assert await guests.input_value() == "200"
+        assert await plus.is_disabled()
+        await guests.fill("0")
+        await guests.press("Enter")
+        assert await guests.input_value() == "1"
+        assert await minus.is_disabled()
+        await guests.fill("12")
+        await guests.press("Enter")
         if width == 390:
             await page.locator("#tg-mock-back-btn").wait_for(state="visible")
             await page.keyboard.press("Escape")  # the fixture dispatches the native back event
@@ -118,6 +149,7 @@ async def check_page(browser, origin, width, height):
         await page.get_by_role("button", name="Проверить предзаказ", exact=True).click()
         await page.get_by_text("Оплата пока недоступна", exact=True).wait_for()
         assert not await page.get_by_role("button", name="Оплатить", exact=False).count()
+        assert quoted_guests == [12]
         assert not any(op == "booking_write" for op, _ in requests)
 
         # One of the two items was paid; the other was added later and must stay.
