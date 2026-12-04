@@ -431,7 +431,7 @@ body.chat-open.is-keyboard-open #app-scroll { top: var(--chat-viewport-top, 0px)
 .chat-form .attachment-chip { margin-bottom: 6px; padding: 0 2px 0 12px; border-radius: var(--radius-detail); background: var(--surface); }
 .chat-form .attachment-chip .icon-button { flex: 0 0 44px; width: 44px; height: 44px; }
 .chat-view #chat-readonly { margin: 0 0 6px; padding: 9px 12px; border-radius: var(--radius-detail); background: var(--surface); }
-.chat-composing .chat-view #chat-details, .chat-composing .chat-view #chat-actions { display: none; }
+.chat-typing.chat-composing .chat-view #chat-details, .chat-typing.chat-composing .chat-view #chat-actions { display: none; }
 body.chat-typing:not(.chat-composing) .chat-view #chat-actions:not(:empty) { display: flex; }
 .chat-typing .chat-view { padding-bottom: 6px; }
 .chat-typing .chat-compose #chat-input { max-height: clamp(48px, calc(var(--viewport-height) * .23), 112px); }
@@ -442,3 +442,43 @@ body.chat-open.chat-typing .cart-toast { top: calc(var(--safe-top) + 8px); botto
 .request-last .unread-count { margin: 0; height: auto; padding: 4px 6px; line-height: 1.2; }
 .request-row .request-row-top { align-items: center; gap: 8px; }
 .request-row .request-meta { overflow-wrap: anywhere; }
+
+/* Status is information, not the control that expands request details. */
+#chat-view, .ticket-list-screen {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+:is(#chat-view, .ticket-list-screen) :is(input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+#chat-state {
+  flex: none; display: flex; align-items: baseline; gap: 7px;
+  margin: 0 0 8px; color: var(--ink); font-size: 13px; line-height: 1.4;
+}
+#chat-state::before, .ticket-list-screen .request-row .status-chip::before {
+  content: ''; display: inline-block; flex: 0 0 7px; height: 7px; width: 7px;
+  border-radius: 50%; background: var(--accent);
+}
+#chat-state[data-state=closed]::before { background: currentColor; opacity: .48; }
+.chat-typing.chat-composing #chat-state { display: none; }
+#chat-summary { flex-wrap: nowrap; justify-content: space-between; }
+#chat-summary .summary-label { min-width: 0; overflow-wrap: anywhere; }
+.ticket-list-screen .request-row .status-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto;
+  max-width: 48%; padding: 0; background: none;
+  font-size: 12px; line-height: 1.25; text-align: left;
+}
+
+
+/* Short conversations grow from the composer; longer ones still start at the top when scrolled. */
+.chat-history .chat-log:has(.chat-transcript) { display: flex; flex-direction: column; padding-bottom: 6px; }
+.chat-transcript { display: flow-root; flex: none; margin-block-start: auto; min-width: 0; }
+.chat-transcript .chat-bubble { min-width: 0; margin-bottom: 10px; }
+.chat-transcript .chat-bubble:last-child { margin-bottom: 0; }
+.chat-transcript .chat-date { margin-bottom: 12px; }
+.chat-view .chat-compose .icon-button { min-height: 48px; }
+.chat-view .chat-form { padding-bottom: 5px; }
+.chat-typing .chat-view .chat-form { padding-bottom: 0; }

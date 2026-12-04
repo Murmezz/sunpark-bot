@@ -41,7 +41,7 @@ async function openNative(screen,args={},root=false){
 }
 function openLocalForm(kind,data={},args={}){if(appView==='native'&&nativeState)rememberNative();nativeOrigin='management';nativeState={origin:nativeOrigin,screen:'local_form',args:{scope:'staff',...args},kind,values:{...data},data:{today:new Date().toISOString().slice(0,10)}};setView('native');renderNative();}
 function renderNative(){
-  const root=$('native-content');root.replaceChildren();root.classList.remove('request-screen');$('native-content').removeAttribute('aria-busy');setView('native');revealContent(root);scrollPage();
+  const root=$('native-content');root.replaceChildren();root.classList.remove('request-screen','ticket-list-screen');$('native-content').removeAttribute('aria-busy');setView('native');revealContent(root);scrollPage();
   const s=nativeState;if(!s)return;
   if(['booking','banquet'].includes(s.screen))return renderRequest(root,s);
   if(s.screen==='dashboard')return renderDashboard(root,s);
@@ -217,6 +217,7 @@ function renderDashboard(root,s){
 }
 function pagers(root,page,more,action){if(page===0&&!more)return;const row=node('div','pagination');const back=button('Назад','secondary-button',()=>action(page-1));back.disabled=page===0;const next=button('Далее','secondary-button',()=>action(page+1));next.disabled=!more;row.append(back,node('span','',String(page+1)),next);root.append(row);}
 function renderTicketList(root,s){
+  root.classList.add('ticket-list-screen');
   const staff=s.args.scope==='staff';heading(root,staff?'Заявки гостей':'Сообщения',staff?'История и переписка с гостями':'');
   if(staff){const tabs=node('div','list-tabs');for(const [label,filter] of [['Новые','waiting'],['Мои','mine'],['Коллеги','others'],['Архив','closed']]){const b=button(label,'',()=>openNative('tickets',{...s.args,filter,page:0,query:''},'replace'));b.setAttribute('aria-pressed',String(s.args.filter===filter));tabs.append(b);}root.append(tabs);
     const form=node('form','native-search'),input=node('input');input.type='search';input.placeholder='Имя, телефон или номер заявки';input.value=s.args.query||'';input.setAttribute('aria-label','Поиск заявок');const find=button('','icon-button');find.append(icon('magnifying-glass'));find.type='submit';find.setAttribute('aria-label','Найти');form.append(input,find);form.addEventListener('submit',event=>{event.preventDefault();openNative('tickets',{scope:'staff',filter:'search',query:input.value,page:0},'replace');});root.append(form);
@@ -312,7 +313,7 @@ function resetNativeChat(number,scope){
   const input=$('chat-input');input.value=chatDrafts.get(key)||'';input.style.height='';input.readOnly=false;
   nativeChatKey=key;chatMessages=new Map();chatRenderKey='';chatTicketKey='';chatOlder=false;chatData=null;
   beginLoading($('chat-log'),'Загружаем переписку',true);
-  $('chat-title').textContent='Сообщения';$('chat-subtitle').textContent='';
+  $('chat-title').textContent='Сообщения';$('chat-subtitle').textContent='';$('chat-state').hidden=true;$('chat-state').textContent='';
   const details=$('chat-details');details.open=false;details.hidden=true;
   $('chat-summary').replaceChildren();$('chat-details-body').replaceChildren();$('chat-actions').replaceChildren();
   $('chat-form').hidden=true;$('chat-readonly').hidden=true;$('chat-new').hidden=true;
@@ -331,8 +332,22 @@ async function refreshNativeChat(before=null){
   if(!chatNumber)return;const number=chatNumber,scope=chatScope,key=number+':'+scope;if(chatRequest?.key===key)return;const request={key};chatRequest=request;if(!chatData&&!loadingJobs.has($('chat-log')))beginLoading($('chat-log'),'Загружаем переписку',true);try{
     const data=await api('chat',{ticket:number,scope,...(before?{before}:{})});if(appView!=='chat'||nativeChatKey!==key)return;chatData=data;
     const ticket=data.ticket;const wasPinned=chatAtBottom();const ticketKey=JSON.stringify(ticket);if(ticketKey!==chatTicketKey){chatTicketKey=ticketKey;$('chat-title').textContent=scope==='staff'?ticket.guest_name:(ticket.manager_name||'Менеджер SUNPARK');$('chat-subtitle').textContent=(ticket.request_type==='booking'?'Бронирование':ticket.request_type==='banquet'?'Банкет':'Обращение')+' №'+ticket.number;
-    const summary=$('chat-summary');$('chat-details').hidden=false;summary.replaceChildren();const date=node('span','summary-date');date.append(icon('calendar-blank'),node('span','',[ticket.details.date?requestDate(ticket.details.date):'',ticket.details.time].filter(Boolean).join(' · ')||'Данные заявки'));
-    const people=node('span','summary-guests');people.append(icon('users-three'),node('span','',ticket.details.guests?guestCount(ticket.details.guests):''));const status=node('span','status-chip',scope==='guest'?guestTicketStatus(ticket):statusLabel(ticket.status));summary.append(date);if(ticket.details.guests)summary.append(people);summary.append(status,icon('caret-right'));
+    const state=scope==='guest'?guestTicketStatus(ticket):statusLabel(ticket.status);
+    const summary=$('chat-summary'),details=$('chat-details');
+    const hasDetails=Object.values(ticket.details||{}).some(Boolean)||!!ticket.note;
+    summary.replaceChildren();
+    if(refinedDesign){
+      const label=$('chat-state');label.textContent=state;label.hidden=!state;
+      label.dataset.state=ticket.status;
+      details.hidden=!hasDetails;
+      summary.append(node('span','summary-label','Детали заявки'),icon('caret-right'));
+    }else{
+      details.hidden=false;
+      const date=node('span','summary-date');
+      date.append(icon('calendar-blank'),node('span','',[ticket.details.date?requestDate(ticket.details.date):'',ticket.details.time].filter(Boolean).join(' · ')||'Данные заявки'));
+      const people=node('span','summary-guests');people.append(icon('users-three'),node('span','',ticket.details.guests?guestCount(ticket.details.guests):''));
+      summary.append(date);if(ticket.details.guests)summary.append(people);summary.append(node('span','status-chip',state),icon('caret-right'));
+    }
     $('chat-details-body').replaceChildren();for(const [field,value] of Object.entries(ticket.details||{}))$('chat-details-body').append(node('p','',`${formLabels[field]||field}: ${value||'—'}`));if(ticket.note)$('chat-details-body').append(node('p','manager-note','Заметка: '+ticket.note));
     const actions=$('chat-actions');actions.replaceChildren();if(scope==='staff'){
       let options=[];if(ticket.status==='waiting')options=[['Взять в работу','claim:'+ticket.guest_id]];else if(['active','waiting_guest'].includes(ticket.status)&&ticket.manager_id!==catalog.user.id)options=[['Забрать себе','take:'+ticket.number]];else if(ticket.can_reply)options=[['Быстрый ответ','admin:templates:'+ticket.number],['Заметка','admin:note:'+ticket.number],['Завершить','close:'+ticket.guest_id]];
@@ -343,13 +358,15 @@ async function refreshNativeChat(before=null){
     const previousFirst=chatMessages.size?Math.min(...chatMessages.keys()):null;for(const item of data.messages)chatMessages.set(item.id,item);if(before||previousFirst===null)chatOlder=!!data.has_more;
     const ordered=[...chatMessages.values()].sort((a,b)=>a.id-b.id),renderKey=key+JSON.stringify([chatOlder,ordered]);if(renderKey!==chatRenderKey){
       const log=$('chat-log'),atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<60,oldTop=log.scrollTop,oldHeight=log.scrollHeight,initial=!chatRenderKey;chatRenderKey=renderKey;clearLoading(log);log.replaceChildren();if(initial)revealContent(log);
-      if(chatOlder){const earlier=button('Ранние сообщения','older-messages',async()=>{const restore=buttonLoading(earlier,'Загружаем…');try{await refreshNativeChat(Math.min(...chatMessages.keys()));}finally{restore();}});log.append(earlier);}
+      const transcript=refinedDesign&&ordered.length?node('div','chat-transcript'):log;
+      if(transcript!==log)log.append(transcript);
+      if(chatOlder){const earlier=button('Ранние сообщения','older-messages',async()=>{const restore=buttonLoading(earlier,'Загружаем…');try{await refreshNativeChat(Math.min(...chatMessages.keys()));}finally{restore();}});transcript.append(earlier);}
       if(!ordered.length)log.append(node('p','empty-state',scope==='staff'?'Здесь будет переписка с гостем.':'Здесь начнётся переписка с менеджером.'));
-      let day='';for(const item of ordered){const stamp=parseStamp(item.created_at),next=Number.isNaN(stamp.getTime())?'':stamp.toLocaleDateString('ru-RU',{day:'numeric',month:'long',...(stamp.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})});if(next&&next!==day){log.append(node('p','chat-date',next));day=next;}
+      let day='';for(const item of ordered){const stamp=parseStamp(item.created_at),next=Number.isNaN(stamp.getTime())?'':stamp.toLocaleDateString('ru-RU',{day:'numeric',month:'long',...(stamp.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})});if(next&&next!==day){transcript.append(node('p','chat-date',next));day=next;}
         const mine=scope==='staff'?item.sender_role==='manager':item.sender_role==='guest';const bubble=node('article','chat-bubble'+(mine?' mine':''));bubble.dataset.messageId=item.id;
         if(item.text)bubble.append(node('span','message-text',item.text));
         if(item.attachment){const photo=item.attachment.kind==='photo';if(photo&&mediaCache.has(item.id)){bubble.append(chatPhoto(mediaCache.get(item.id)));}else{const file=button('','attachment-button',async()=>{file.disabled=true;try{const url=await loadMedia(item);if(!file.isConnected)return;if(photo){const img=chatPhoto(url);if(chatAtBottom())img.dataset.keepBottom='true';file.replaceWith(img);}else{const link=node('a');link.href=url;link.download=item.attachment.name||'document.pdf';link.click();}}catch(error){toast(error.message);}finally{file.disabled=false;}});file.append(icon(photo?'image':'file-pdf'),node('span','',photo?'Открыть фото':item.attachment.name||'Документ PDF'));bubble.append(file);}}
-        if(!Number.isNaN(stamp.getTime())){const time=node('time','message-time',stamp.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));time.dateTime=stamp.toISOString();bubble.append(time);}log.append(bubble);
+        if(!Number.isNaN(stamp.getTime())){const time=node('time','message-time',stamp.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));time.dateTime=stamp.toISOString();bubble.append(time);}transcript.append(bubble);
       }
       if(before)log.scrollTop=oldTop+(log.scrollHeight-oldHeight);else if(atBottom||initial){pinChatLog();for(const img of log.querySelectorAll('img'))if(!img.complete)img.dataset.keepBottom='true';}else{log.scrollTop=oldTop;$('chat-new').hidden=false;}
     }

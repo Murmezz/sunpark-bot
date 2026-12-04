@@ -870,7 +870,7 @@
     if(!editing||Math.abs(innerWidth-expandedViewport.width)>48)expandedViewport={width:innerWidth,height:available};
     const keyboard=!!editing&&(window.visualViewport?.scale||1)<1.1&&expandedViewport.height-available>120;
     document.body.classList.toggle('is-keyboard-open',keyboard);
-    const compact=appView==='chat'&&(focused||keyboard||available<540);
+    const compact=appView==='chat'&&(keyboard||available<540||!refinedDesign&&focused);
     document.body.classList.toggle('chat-typing',compact);
     document.body.classList.toggle('chat-composing',focused);
     const offset=keyboard&&appView==='chat'?Math.max(0,window.visualViewport?.offsetTop||0):0;

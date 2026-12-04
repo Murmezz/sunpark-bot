@@ -25,7 +25,7 @@ async def test_chat(browser, origin, width, dark):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     reply = {"number": 17, "manager_name": "Александра Константинопольская",
-             "guest_name": "Тестовый гость", "request_type": "booking", "status": "active",
+             "guest_name": "Тестовый гость", "request_type": "booking", "status": "waiting_guest",
              "can_reply": True, "manager_id": 1,
              "details": {"date": "2026-12-10", "time": "19:30", "guests": 2, "comment": "x"*230}}
     messages = [{"id": n, "text": "Первая строка\nВторая строка" if n % 2 else "ДлинноеСообщение"*18,
@@ -39,8 +39,11 @@ async def test_chat(browser, origin, width, dark):
             return await route.fulfill(json={"tickets": [
                 {**reply, "preview": "ДлинноеПревью"*25, "unread": 12},
                 {**reply, "number": 18, "status": "closed", "preview": "Закрыта"},
-                {**reply, "number": 19, "preview": "Пустая переписка"}], "page": 0, "more": False})
+                {**reply, "number": 19, "preview": "Пустая переписка"},
+                {**reply, "number": 20, "preview": "Короткая переписка"}], "page": 0, "more": False})
         if req["operation"] == "chat":
+            if req["ticket"] == 20:
+                return await route.fulfill(json={"ticket": {**reply,"number":20,"request_type":"inquiry","details":{}},"messages":messages[-1:]})
             if req["ticket"] == 19:
                 return await route.fulfill(json={"ticket": {**reply,"number":19},"messages":[]})
             if req["ticket"] == 18:
@@ -75,10 +78,20 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     log = page.locator("#chat-log")
     field = page.locator("#chat-input")
     await log.get_by_text("Последнее сообщение").wait_for()
+    state = page.locator("#chat-state")
+    assert await state.inner_text() == "Менеджер ответил"
+    assert await state.evaluate("e=>!e.closest('button,summary,[role=button]')")
+    await state.tap()
+    assert not await page.locator("#chat-details").evaluate("e=>e.open")
+    assert await state.evaluate("e=>getComputedStyle(e).userSelect==='none'")
+    assert await log.get_by_text("Последнее сообщение").evaluate("e=>getComputedStyle(e).userSelect==='none'")
+    assert await field.evaluate("e=>getComputedStyle(e).userSelect==='text'")
+
     await page.wait_for_timeout(280)
     await page.screenshot(path=f"/tmp/sp-chat-{width}-thread.png")
     await page.locator("#chat-summary").tap()
     await field.focus()
+    assert await page.locator("#app-nav").is_visible()
     await field.fill("Строка для проверки\n"*12)
     await page.set_viewport_size({"width":width,"height":330})
     await page.wait_for_timeout(200)
@@ -122,8 +135,8 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     await page.locator("#chat-attachment").wait_for(state="hidden")
 
     await page.set_viewport_size({"width":width,"height":740})
-    await field.evaluate("e=>e.blur()")
     await page.locator("#app-nav").wait_for(state="visible")
+    await field.evaluate("e=>e.blur()")
     await page.locator("#chat-summary").tap()
     await page.wait_for_timeout(120)
     await log.evaluate("e=>e.scrollTop=25")
@@ -157,6 +170,16 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     assert await page.locator("#chat-new").is_hidden()
     assert await page.locator("#chat-readonly").is_hidden()
     assert await page.locator("#chat-form").is_visible()
+    await back_to_list()
+    await rows.nth(3).tap()
+    last = log.locator(".chat-bubble").last
+    await last.wait_for()
+    assert await page.locator("#chat-details").is_hidden()
+    assert await last.evaluate("""e=>{
+        const log=e.closest('.chat-log').getBoundingClientRect();
+        const b=e.getBoundingClientRect();
+        return b.top > log.top + 80 && b.bottom >= log.bottom - 12 && b.bottom <= log.bottom;
+    }""")
     await back_to_list()
     await page.get_by_role("button", name="Управление", exact=True).tap()
     await page.get_by_role("button", name="Очередь заявок", exact=True).tap()
