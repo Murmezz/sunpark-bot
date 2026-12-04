@@ -23,7 +23,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.config()
 
     async def test_all_sections_are_reachable_without_creating_a_request(self):
-        buttons = [b["callback_data"] for row in self.bot.home_keyboard(False)["inline_keyboard"] for b in row]
+        buttons = [b.get("callback_data","") for row in self.bot.home_keyboard(False)["inline_keyboard"] for b in row]
         for service in SERVICES:
             data = "service:" + service["id"]
             self.assertIn(data, buttons)

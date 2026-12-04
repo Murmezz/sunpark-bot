@@ -157,14 +157,13 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status,200);self.assertEqual(len(older['messages']),5);self.assertFalse(older['has_more'])
 
     async def test_new_routes_enforce_privileges(self):
-        with patch('mini_app.MINIAPP_ADMIN_ONLY',False):
-            for screen in ['dashboard','managers','event_create']:
-                status,_=await self.call('screen',uid=2,screen=screen,scope='guest')
-                self.assertEqual(status,403)
-            status,_=await self.call('submit_form',uid=2,kind='event_create',values=self.event())
+        for screen in ['dashboard','managers','event_create']:
+            status,_=await self.call('screen',uid=2,screen=screen,scope='guest')
             self.assertEqual(status,403)
-            status,_=await self.call('command',uid=2,command='remove_manager',manager=1)
-            self.assertEqual(status,403)
+        status,_=await self.call('submit_form',uid=2,kind='event_create',values=self.event())
+        self.assertEqual(status,403)
+        status,_=await self.call('command',uid=2,command='remove_manager',manager=1)
+        self.assertEqual(status,403)
 
     async def test_manager_forms_and_fixed_admin(self):
         await self.bot.db_run("INSERT INTO users(user_id,username,first_name,last_name,updated_at) VALUES(2,'manager_two','Имя','','now')")

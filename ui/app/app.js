@@ -899,7 +899,7 @@
   syncFullscreen();
 
   async function load() {
-    if(!tg?.initData) throw new Error('Откройте SunPark из бота: /admin → «Разработка» → «SunPark». Доступ только администраторам.');
+    if(!tg?.initData) throw new Error('Откройте SunPark через кнопку «Разработка» в меню бота Telegram.');
     const data=await api('bootstrap',refinedDesign?{compact:true}:{});
     catalog=data;
     // The prices on an introduction are short-lived. Booking steps always read current inventory.

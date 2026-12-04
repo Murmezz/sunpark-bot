@@ -281,8 +281,8 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(launch['info'], 'Правила SUNPARK')
         self.assertIn('session', launch)
         self.assertEqual(launch['booking_features']['offers'], await self.read('offers'))
-        self.assertEqual((await call('catalog', uid=8))[0], 403)
-        self.assertEqual((await call('booking_read', uid=8, action='offers'))[0], 403)
+        self.assertEqual((await call('catalog', uid=8))[0], 200)
+        self.assertEqual((await call('booking_read', uid=8, action='offers'))[0], 200)
         self.bot.db.execute("UPDATE miniapp_v2_rates SET active=0 WHERE id='wave-group-30'")
         await self.write('save_rules', values={'children_enabled': True})
         status, offers = await call('booking_read', action='offers')
@@ -342,11 +342,16 @@ class BookingTests(unittest.IsolatedAsyncioTestCase):
         self.bot.booking_prepare=cached
         await self.assert_error(409,self.checkout())
 
-    async def test_development_access_gate_also_covers_new_booking_api(self):
+    async def test_guest_preview_can_read_availability_but_cannot_checkout(self):
         payload={'operation':'booking_read','action':'availability','service':'wave','init_data':signed(4)}
         with patch.dict(sys.modules,{'workers':NS(Response=FakeResponse)}):
             response=await self.bot.mini_app_http(app_request(payload))
-        self.assertEqual(response.status,403)
+            self.assertEqual(response.status,200)
+            quote=await self.bot.mini_app_http(app_request({**payload,'action':'quote','values':self.wave()}))
+            self.assertEqual(quote.status,200)
+            self.assertFalse(json.loads(quote.body)['payments'])
+            response=await self.bot.mini_app_http(app_request({**payload,'operation':'booking_write','action':'checkout'}))
+            self.assertEqual(response.status,403)
 
     async def test_legacy_shell_keeps_original_navigation_and_no_token(self):
         with patch.dict(sys.modules,{'workers':NS(Response=FakeResponse)}):

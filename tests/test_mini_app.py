@@ -82,8 +82,11 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(data['admin'])
         self.assertTrue(any(cat['key']=='beer' for cat in data['categories']))
         self.assertNotIn('manager_ids',data)
-        status,_=await self.call('bootstrap',uid=2)
-        self.assertEqual(status,403)
+        status,guest=await self.call('bootstrap',uid=2)
+        self.assertEqual(status,200)
+        self.assertFalse(guest['admin'])
+        self.assertFalse(guest['booking_features']['payments'])
+        self.assertEqual(guest['booking_features']['role'],'guest')
         with patch.dict(sys.modules,{'workers':NS(Response=FakeResponse)}):
             r=await self.bot.mini_app_http(app_request({'operation':'bootstrap','user_id':1}))
             self.assertEqual(r.status,401)
@@ -92,6 +95,29 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(TOKEN,r.body)
             r=await self.bot.mini_app_http(app_request(path='/api/app',method='GET'))
             self.assertEqual(r.status,405)
+
+    async def test_guest_preview_keeps_staff_and_payment_features_private(self):
+        await self.bot.db_run("INSERT INTO tickets(number,guest_id,manager_id,status) VALUES(20,2,1,'active'),(21,3,1,'active')")
+        guest = await self.call('screen',uid=2,screen='tickets')
+        self.assertEqual(guest[0],200,guest)
+        self.assertEqual([x['number'] for x in guest[1]['tickets']],[20])
+        status,data=await self.call('chat',uid=2,ticket=20)
+        self.assertEqual(status,200)
+        self.assertNotIn('note',data['ticket'])
+        self.assertEqual((await self.call('chat',uid=2,ticket=21))[0],404)
+        for operation, fields in [
+            ('screen', {'screen':'dashboard'}), ('screen', {'screen':'tickets','scope':'staff'}),
+            ('chat', {'ticket':20,'scope':'staff'}), ('command', {'command':'remove_manager'}),
+            ('submit_form', {'kind':'manager_add'}), ('booking_read', {'action':'staff_tables'}),
+            ('booking_write', {'action':'checkout'}), ('booking_write', {'action':'transfer'}),
+        ]:
+            self.assertEqual((await self.call(operation,uid=2,**fields))[0],403,(operation,fields))
+        status,data=await self.call('chat_send',uid=2,ticket=20,text='Локальный тест')
+        self.assertEqual(status,200,data)
+        await self.bot.message({'from':{'id':2},'text':'/start','chat':{'id':2,'type':'private'}},*await self.bot.config())
+        buttons=[b for row in self.bot.notifications[-2][2]['inline_keyboard'] for b in row]
+        self.assertIn({'text':'🛠 Разработка','web_app':{'url':'https://sunparkbot.lovison1979.workers.dev/app-claude'}},buttons)
+        self.assertFalse(any(b.get('callback_data')=='admin:panel' for b in buttons))
 
     async def test_booking_uses_existing_workflow_and_sends_once(self):
         status,data=await self.call('action',callback='booking:start',scope='guest')

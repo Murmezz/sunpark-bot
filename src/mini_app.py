@@ -1,4 +1,4 @@
-"""Admin-only Mini App over the existing SUNPARK business rules and D1 data."""
+"""SunPark Mini App with a limited preview for authenticated guests."""
 import asyncio
 import base64
 import hashlib
@@ -19,12 +19,48 @@ from services import service_catalog
 from app_bookings import BookingsMixin
 from mini_app_legacy_assets import APP_HTML as LEGACY_HTML, APP_CSS as LEGACY_CSS, APP_JS as LEGACY_JS, APP_LOGO as LEGACY_LOGO, APP_ICONS as LEGACY_ICONS
 
-MINIAPP_ADMIN_ONLY = True
 MAX_UPLOAD = 5 * 1024 * 1024
 
 
 class AppError(WorkflowError):
     pass
+
+
+def guest_preview_allowed(path, payload):
+    """Default-deny staff, legacy commands, and payment/booking mutations for guests."""
+    if payload.get("scope", "guest") != "guest":
+        return False
+    if path == "/api/app/media":
+        return True
+    operation = payload.get("operation")
+    if operation in ("bootstrap", "catalog", "tickets", "chat", "chat_send", "upload"):
+        return True
+    if operation == "screen":
+        return payload.get("screen") in ("info", "tickets", "inquiry", "banquet", "booking", "events", "event", "register")
+    if operation == "submit_form":
+        return payload.get("kind") in ("inquiry", "banquet", "booking", "register")
+    if operation == "command":
+        return payload.get("command") in ("discard_draft", "cancel_ticket", "cancel_registration")
+    if operation == "booking_read":
+        return payload.get("action") in ("offers", "availability", "quote", "addons", "plans", "order")
+    return False
+
+
+def guest_preview_response(operation, payload, data):
+    """Keep the guest preview useful without presenting live payment controls."""
+    if operation == "bootstrap":
+        data["booking_features"].update(payments=False, role="guest")
+    elif operation == "booking_read":
+        action = payload.get("action")
+        if action == "quote":
+            data["payments"] = False
+        elif action == "plans":
+            for order in data.get("orders", []):
+                order.pop("invoice_url", None)
+        elif action == "order":
+            data["order"].pop("invoice_url", None)
+            data["rules"]["transfers_enabled"] = False
+    return data
 
 
 def plain_row(row, keys):
@@ -472,15 +508,19 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
         try:
             menu, sections, info, cfg = await self.config(app_menu=app_menu_mode(payload))
             manager = await self.is_manager(uid, cfg)
-            if MINIAPP_ADMIN_ONLY and not manager:
-                return respond({"error": "Приложение пока доступно только администраторам."}, 403)
-            if payload.get("scope") == "staff" and not manager:
-                return respond({"error": "Доступ запрещён."}, 403)
+            if not manager and not guest_preview_allowed(path, payload):
+                return respond({"error": "Действие недоступно в гостевой версии."}, 403)
             if path == "/api/app/media":
                 return await self.app_media(uid, payload, headers)
             operation = payload.get("operation")
             if operation in ("bootstrap", "catalog", "tickets", "chat", "screen", "booking_read"):
+                if not manager and operation == "booking_read" and payload.get("action") == "order":
+                    order = await self.booking_owned_order(uid, payload.get("order"), cfg)
+                    if int(order.user_id) != uid:
+                        raise AppError("Бронь не найдена.", 404)
                 result = await self.app_dispatch(user, payload, menu, sections, info, cfg)
+                if not manager:
+                    result = guest_preview_response(operation, payload, result)
                 if operation == "bootstrap":
                     result["session"] = session
                 return respond(result)

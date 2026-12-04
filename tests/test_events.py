@@ -76,8 +76,8 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_admin_preview_hides_guest_button_and_preserves_admin_test_route(self):
         event_module.EVENTS_ADMIN_ONLY = True
-        guest_buttons = [b['callback_data'] for row in self.bot.home_keyboard(False)['inline_keyboard'] for b in row]
-        admin_buttons = [b['callback_data'] for row in self.bot.home_keyboard(True)['inline_keyboard'] for b in row]
+        guest_buttons = [b.get('callback_data','') for row in self.bot.home_keyboard(False)['inline_keyboard'] for b in row]
+        admin_buttons = [b.get('callback_data','') for row in self.bot.home_keyboard(True)['inline_keyboard'] for b in row]
         self.assertNotIn('ev:list:0', guest_buttons)
         self.assertIn('ev:list:0', admin_buttons)
         for data in ['ev:list:0', 'ev:view:1', 'ev:join:1', 'ev:save:old', 'ev:cancel:1:1']:
@@ -170,7 +170,7 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         text, markup = self.bot.edited[-1][1:]
         self.assertIn('&lt;b&gt;', text)
         self.assertLess(len(text), 4096)
-        self.assertTrue(any(b['callback_data']=='ev:guests:1:1' for r in markup['inline_keyboard'] for b in r))
+        self.assertTrue(any(b.get('callback_data','')=='ev:guests:1:1' for r in markup['inline_keyboard'] for b in r))
 
     async def test_edit_conflict_does_not_overwrite_another_admin(self):
         await self.bot.event_callback(callback('ev:edit:1:capacity'), {})
@@ -263,9 +263,9 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
     async def test_new_navigation_and_no_cart(self):
         guest = self.bot.home_keyboard(False)['inline_keyboard']
         admin = self.bot.admin_keyboard()['inline_keyboard']
-        self.assertTrue(any(b['callback_data'] == 'ev:list:0' for r in guest for b in r))
-        self.assertTrue(any(b['callback_data'] == 'ev:manage:0' for r in admin for b in r))
-        self.assertFalse(any(b['callback_data'].startswith('cart:') for r in guest for b in r))
+        self.assertTrue(any(b.get('callback_data','') == 'ev:list:0' for r in guest for b in r))
+        self.assertTrue(any(b.get('callback_data','') == 'ev:manage:0' for r in admin for b in r))
+        self.assertFalse(any(b.get('callback_data','').startswith('cart:') for r in guest for b in r))
         self.assertEqual(namespace['MENU_ONLY'], False)
 
 
