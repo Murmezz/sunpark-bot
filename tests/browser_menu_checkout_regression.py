@@ -16,7 +16,7 @@ from test_app_bookings import BookingHarness
 
 async def check_page(browser, origin, width, height):
     page = await browser.new_page(viewport={"width": width, "height": height},
-                                  has_touch=True, is_mobile=True)
+                                  has_touch=True, is_mobile=True, color_scheme="dark" if width==390 else "light")
     try:
         page.set_default_timeout(7000)
         requests = []
@@ -58,6 +58,16 @@ async def check_page(browser, origin, width, height):
         await page.route("https://sunparkspb.ru/**", lambda route: route.abort())
         await page.goto(origin + "/app-claude")
         await page.locator("#app-shell").wait_for(state="visible")
+        async def edit_count(trigger, number):
+            await trigger.click()
+            editor = page.locator("#quantity-editor")
+            await editor.wait_for(state="visible")
+            field = page.locator("#quantity-editor-input")
+            assert await field.input_value() == ""
+            await field.fill(str(number))
+            await editor.get_by_role("button", name="Готово", exact=True).click()
+            await editor.wait_for(state="hidden")
+
         restaurant = page.locator("#home-services [data-service=restaurant]")
         menu = page.locator("#restaurant-menu")
         await restaurant.click()
@@ -96,47 +106,63 @@ async def check_page(browser, origin, width, height):
         assert await page.locator("#dish-price").is_hidden()
         assert await page.locator("#dish-description-heading").is_hidden()
         assert await page.locator("#dish-option-list input").count() == 2
+        await page.locator("#dish-option-list input").nth(1).check()
+        await edit_count(page.locator("#quantity-value"), 3)
+        assert await page.locator("#dish-dialog").is_visible()
+        assert await page.locator("#quantity-value").inner_text() == "3"
+        await edit_count(page.locator("#quantity-value"), 0)
+        assert await page.locator("#quantity-value").inner_text() == "0"
         await page.locator("#close-dialog").click()
         await page.get_by_role("button", name="Еда", exact=True).click()
         await page.get_by_role("button", name="Добавить: Брускетты с ростбифом", exact=True).click()
-        await page.get_by_role("button", name="Увеличить: Брускетты с ростбифом", exact=True).click()
+        item_count = page.get_by_role("button", name="Изменить количество: Брускетты с ростбифом", exact=True)
+        await edit_count(item_count, 2)
+        assert await item_count.inner_text() == "2"
         cart_key = "sunpark:menu-cart:v1:1"
         pending_key = "sunpark:v2:pendingCart:1"
         initial = await page.evaluate("key=>JSON.parse(localStorage.getItem(key))", cart_key)
         assert initial["lines"][0]["quantity"] == 2
         await page.locator("#cart-launcher").click()
+        cart_count = page.locator(".cart-stepper .quantity-value")
+        await edit_count(cart_count, 3)
+        assert await page.locator("#cart-total").inner_text() == "2 220 ₽"
+        await edit_count(cart_count, 2)
         checkout = page.locator("#preorder-checkout")
         await checkout.click()
         await page.locator("#concept-arrival").wait_for()
-        guests = page.get_by_role("textbox", name="Количество гостей", exact=True)
+        guests = page.get_by_role("button", name="Изменить: Количество гостей", exact=True)
         plus = page.get_by_role("button", name="Увеличить: Гостей", exact=True)
         minus = page.get_by_role("button", name="Уменьшить: Гостей", exact=True)
-        assert await guests.get_attribute("inputmode") == "numeric"
-        assert await guests.input_value() == "1"
+        assert await guests.inner_text() == "1"
         resting_color = await plus.evaluate("e=>getComputedStyle(e).backgroundColor")
-        await plus.tap()
-        assert await guests.input_value() == "2"
+        await plus.scroll_into_view_if_needed()
+        box = await plus.bounding_box()
+        await page.mouse.move(box["x"]+box["width"]/2, box["y"]+box["height"]/2)
+        await page.mouse.down()
+        assert await plus.evaluate("e=>e.hasAttribute('data-quantity-pressed')")
+        await page.mouse.up()
+        assert await guests.inner_text() == "2"
+        assert not await plus.evaluate("e=>e.hasAttribute('data-quantity-pressed')")
+        await page.wait_for_timeout(170)
         assert await plus.evaluate("e=>getComputedStyle(e).backgroundColor") == resting_color
         await minus.tap()
-        assert await guests.input_value() == "1"
-        assert await minus.evaluate("e=>getComputedStyle(e).backgroundColor") == resting_color
+        assert await guests.inner_text() == "1"
+        assert not await minus.evaluate("e=>e.hasAttribute('data-quantity-pressed')")
         await guests.tap()
-        assert await guests.evaluate("e=>e===document.activeElement")
-        await guests.fill("12")
-        await guests.press("Enter")
-        assert await guests.input_value() == "12"
-        await plus.tap()
-        assert await guests.input_value() == "13"
-        await guests.fill("999")
-        await guests.press("Enter")
-        assert await guests.input_value() == "200"
-        assert await plus.is_disabled()
-        await guests.fill("0")
-        await guests.press("Enter")
-        assert await guests.input_value() == "1"
-        assert await minus.is_disabled()
-        await guests.fill("12")
-        await guests.press("Enter")
+        field = page.locator("#quantity-editor-input")
+        assert await field.get_attribute("inputmode") == "numeric"
+        assert await field.evaluate("e=>e===document.activeElement && !e.value && e.selectionStart===e.selectionEnd")
+        assert await field.get_attribute("placeholder") == "1"
+        if os.environ.get("SUNPARK_QUANTITY_SCREENSHOT"):
+            await page.wait_for_timeout(280)
+            await page.screenshot(path=f"/tmp/sp-quantity-editor-{width}.png")
+        await field.fill("999")
+        await field.press("Enter")
+        assert await page.get_by_text("Введите число от 1 до 200.", exact=True).is_visible()
+        await field.fill("12")
+        await field.press("Enter")
+        await page.locator("#quantity-editor").wait_for(state="hidden")
+        assert await guests.inner_text() == "12"
         if width == 390:
             await page.locator("#tg-mock-back-btn").wait_for(state="visible")
             await page.keyboard.press("Escape")  # the fixture dispatches the native back event
@@ -207,6 +233,12 @@ async def check_page(browser, origin, width, height):
         }""")
         await page.locator("#cart-launcher").wait_for(state="visible")
         assert await page.locator("#cart-launcher-total").inner_text() == "740 ₽"
+        await page.locator("#app-nav [data-view=home]").click()
+        await page.locator("#home-services [data-service=hotel]").click()
+        await page.get_by_role("button", name="Выбрать даты", exact=True).click()
+        adults = page.get_by_role("button", name="Изменить: Взрослые", exact=True)
+        await edit_count(adults, 3)
+        assert await adults.inner_text() == "3"
         assert not errors, errors
         print(f"{width}×{height}: search relevance, keyboard, guest count and checkout regressions OK")
     finally:

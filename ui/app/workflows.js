@@ -101,7 +101,7 @@ function errorSlot(root,key){const p=node('p','field-error');p.dataset.errorFor=
 function showFields(errors,notice=''){
   for(const e of document.querySelectorAll('#native-content .field-error'))e.textContent='';
   for(const e of document.querySelectorAll('#native-content [aria-invalid]'))e.removeAttribute('aria-invalid');
-  for(const [key,text] of Object.entries(errors||{})){const slot=[...$('native-content').querySelectorAll('[data-error-for]')].find(e=>e.dataset.errorFor===key);if(slot)slot.textContent=text;const input=$('native-content').querySelector(`[name="${key}"]`);if(input)input.setAttribute('aria-invalid','true');}
+  for(const [key,text] of Object.entries(errors||{})){const slot=[...$('native-content').querySelectorAll('[data-error-for]')].find(e=>e.dataset.errorFor===key);if(slot)slot.textContent=text;const input=$('native-content').querySelector(`[data-counter-for="${key}"],[name="${key}"]:not([type=hidden])`);if(input)input.setAttribute('aria-invalid','true');}
   let banner=$('native-form-error');if(notice){if(!banner){banner=node('p','native-error');banner.id='native-form-error';banner.setAttribute('role','alert');$('native-content').append(banner);}banner.textContent=notice;}
   const first=$('native-content').querySelector('[aria-invalid=true]')||[...$('native-content').querySelectorAll('.field-error')].find(e=>e.textContent);
   if(first){first.scrollIntoView({block:'center',behavior:'auto'});first.focus?.({preventScroll:true});}else if(banner&&notice){banner.scrollIntoView({block:'center',behavior:'auto'});}
@@ -118,12 +118,24 @@ function field(root,s,key,label=formLabels[key],type='text',optional=false){
   group.append(input);errorSlot(group,key);input.setAttribute('aria-describedby','error-'+key);root.append(group);return input;
 }
 function counter(root,s,key,label,max=200){
-  const group=node('div','form-field'),row=node('div','counter-row');row.append(node('label','field-label',label));
-  const controls=node('div','number-stepper'),input=node('input','');input.type='number';input.name=key;input.min='1';input.max=String(max);input.step='1';input.inputMode='numeric';input.value=s.values[key]||'1';s.values[key]=input.value;input.setAttribute('aria-label',label);input.setAttribute('aria-describedby','error-'+key);
-  const down=button('','icon-button',()=>adjust(-1)),up=button('','icon-button',()=>adjust(1));down.append(icon('minus'));up.append(icon('plus'));down.setAttribute('aria-label','Уменьшить количество гостей');up.setAttribute('aria-label','Увеличить количество гостей');
-  function adjust(delta){input.value=Math.max(1,Math.min(max,(Number(input.value)||1)+delta));s.values[key]=input.value;saveNativeDraft();update();}
-  function update(){down.disabled=Number(input.value)<=1;up.disabled=Number(input.value)>=max;}
-  input.addEventListener('input',()=>{s.values[key]=input.value;saveNativeDraft();update();});controls.append(down,input,up);row.append(controls);group.append(row);errorSlot(group,key);root.append(group);update();
+  const group=node('div','form-field'),row=node('div','counter-row');
+  row.append(node('span','field-label',label));
+  const controls=node('div','number-stepper'),input=node('input');input.type='hidden';input.name=key;
+  const value=quantityValue(s.values[key]||1,'Изменить: '+label,
+    ()=>openQuantityEditor(label,Number(input.value),1,max,setValue));
+  value.dataset.counterFor=key;value.setAttribute('aria-describedby','error-'+key);
+  const down=button('','icon-button',()=>setValue(Number(input.value)-1)),up=button('','icon-button',()=>setValue(Number(input.value)+1));
+  down.append(icon('minus'));up.append(icon('plus'));
+  down.setAttribute('aria-label','Уменьшить количество гостей');up.setAttribute('aria-label','Увеличить количество гостей');
+  function setValue(number){
+    const next=Math.max(1,Math.min(max,Number(number)||1));
+    value.textContent=input.value=s.values[key]=String(next);
+    down.disabled=next<=1;up.disabled=next>=max;
+    value.removeAttribute('aria-invalid');group.querySelector('.field-error').textContent='';
+    saveNativeDraft();
+  }
+  controls.append(down,value,up,input);row.append(controls);group.append(row);errorSlot(group,key);root.append(group);
+  setValue(s.values[key]);
 }
 function requestStepErrors(s){const e={},v=s.values;if(s.step===0){if(!v.date||v.date<s.data.today)e.date='Выберите сегодняшнюю или будущую дату.';if(s.screen==='booking'&&!/^\d{2}:\d{2}$/.test(v.time||''))e.time='Выберите время.';if(s.screen==='booking'&&v.date===s.data.today&&v.time){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));if(v.time<=parts.hour+':'+parts.minute)e.time='Выберите время позднее текущего (МСК).';}}else{if(!/^\d+$/.test(String(v.guests))||Number(v.guests)<1||Number(v.guests)>200)e.guests='От 1 до 200 гостей.';if(!String(v.name||'').trim())e.name='Введите ваше имя.';const digits=String(v.phone||'').replace(/\D/g,'');if(!/^(?:[78][3489]\d{9}|[3489]\d{9})$/.test(digits))e.phone='Введите российский номер телефона.';if(s.screen==='banquet'&&!String(v.event||'').trim())e.event='Укажите повод или формат.';}return e;}
 function renderRequest(root,s){

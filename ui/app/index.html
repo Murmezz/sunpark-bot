@@ -54,8 +54,17 @@
     <h3 id="dish-description-heading">Состав и подача</h3>
     <p id="dish-description" class="dish-description"></p>
     <p id="dish-footer" class="dish-footer"></p>
-    <div id="dish-quantity" class="dish-quantity" hidden><span>В корзине</span><div class="quantity-controls"><button id="quantity-minus" type="button" aria-label="Уменьшить количество">−</button><output id="quantity-value" aria-live="polite">1</output><button id="quantity-plus" type="button" aria-label="Увеличить количество">+</button></div></div>
+    <div id="dish-quantity" class="dish-quantity" hidden><span>В корзине</span><div class="quantity-controls"><button id="quantity-minus" type="button" aria-label="Уменьшить количество">−</button><button id="quantity-value" class="quantity-value" type="button" aria-label="Изменить количество">1</button><button id="quantity-plus" type="button" aria-label="Увеличить количество">+</button></div></div>
     <button id="dish-add" class="primary-button" type="button">Добавить в корзину</button>
     <button id="dish-remove" class="secondary-button" type="button" hidden>Удалить из корзины</button>
+  </dialog>
+<dialog id="quantity-editor" aria-labelledby="quantity-editor-title">
+    <form id="quantity-editor-form" novalidate>
+      <div class="quantity-editor-heading"><h2 id="quantity-editor-title">Количество</h2><button id="quantity-editor-close" class="icon-button" type="button" aria-label="Закрыть окно"><span class="icon" data-icon="x" aria-hidden="true"></span></button></div>
+      <p id="quantity-editor-current"></p>
+      <input id="quantity-editor-input" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Новое количество" aria-describedby="quantity-editor-current quantity-editor-error">
+      <p id="quantity-editor-error" role="alert" hidden></p>
+      <button class="primary-button" type="submit">Готово</button>
+    </form>
   </dialog>
 </body></html>

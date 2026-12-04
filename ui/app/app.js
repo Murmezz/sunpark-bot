@@ -48,6 +48,86 @@
   }
   function arrow() {return icon('caret-right');}
   document.querySelectorAll('[data-icon]').forEach(element=>{const name=element.dataset.icon;element.style.maskImage=`url(/app/icons/${name}.svg)`;element.style.webkitMaskImage=`url(/app/icons/${name}.svg)`;});
+  const quantityEditor=$('quantity-editor');
+  let quantityEdit=null;
+  function openQuantityEditor(title,current,min,max,apply) {
+    if(quantityEditor.open)return;
+    quantityEdit={current,min,max,apply,ownsScroll:!menuScroll};
+    const input=$('quantity-editor-input');
+    $('quantity-editor-title').textContent=title;
+    $('quantity-editor-current').textContent=`От ${min} до ${max}`;
+    $('quantity-editor-error').hidden=true;
+    input.removeAttribute('aria-invalid');
+    input.value='';input.placeholder=String(current);
+    if(quantityEdit.ownsScroll)lockMenuScroll();
+    quantityEditor.showModal();
+    input.focus({preventScroll:true});
+    updateBackButton();
+  }
+  function finishQuantityEditor() {
+    if(!quantityEdit)return;
+    const {ownsScroll}=quantityEdit;
+    quantityEdit=null;
+    if(ownsScroll)unlockMenuScroll();
+    updateBackButton();
+  }
+  function closeQuantityEditor() {
+    if(quantityEditor.open)quantityEditor.close();
+    finishQuantityEditor();
+  }
+  function quantityValue(text,label,action,className='') {
+    const control=button(String(text),('quantity-value '+className).trim(),action);
+    control.setAttribute('aria-label',label);
+    return control;
+  }
+  $('quantity-editor-close').addEventListener('click',closeQuantityEditor);
+  quantityEditor.addEventListener('cancel',e=>{e.preventDefault();closeQuantityEditor();});
+  quantityEditor.addEventListener('click',e=>{
+    if(e.target!==quantityEditor)return;
+    const r=quantityEditor.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeQuantityEditor();
+  });
+  quantityEditor.addEventListener('close',()=>{if(!quantityEditor.open)finishQuantityEditor();});
+  $('quantity-editor-input').addEventListener('input',e=>{
+    const input=e.target,digits=input.value.replace(/[^0-9]/g,'');
+    if(digits!==input.value)input.value=digits;
+    input.removeAttribute('aria-invalid');$('quantity-editor-error').hidden=true;
+  });
+  $('quantity-editor-form').addEventListener('submit',e=>{
+    e.preventDefault();if(!quantityEdit)return;
+    const {current,min,max,apply}=quantityEdit,input=$('quantity-editor-input');
+    const value=input.value===''?current:Number(input.value);
+    if(!Number.isSafeInteger(value)||value<min||value>max) {
+      const error=$('quantity-editor-error');
+      error.textContent=`Введите число от ${min} до ${max}.`;error.hidden=false;
+      input.setAttribute('aria-invalid','true');input.focus({preventScroll:true});return;
+    }
+    closeQuantityEditor();
+    if(value!==current)apply(value);
+  });
+  // WebViews may keep :hover or :active after a touch. Paint real press events only.
+  const quantityStepSelector='.number-stepper .icon-button,.cart-stepper .icon-button,.quantity-controls button:not(.quantity-value),.item-actions .icon-button';
+  const pressedQuantity=new Map();
+  function quantityStep(event) {
+    const step=event.target instanceof Element?event.target.closest(quantityStepSelector):null;
+    return step&&!step.disabled?step:null;
+  }
+  function pressQuantity(key,step) {
+    releaseQuantity(key);
+    pressedQuantity.set(key,step);
+    step.dataset.quantityPressed='';
+  }
+  function releaseQuantity(key) {
+    const step=pressedQuantity.get(key);if(!step)return;
+    pressedQuantity.delete(key);delete step.dataset.quantityPressed;
+  }
+  document.addEventListener('pointerdown',e=>{const step=quantityStep(e);if(step&&e.button===0)pressQuantity(e.pointerId,step);},true);
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(name,e=>releaseQuantity(e.pointerId),true);
+  document.addEventListener('pointerout',e=>{const step=pressedQuantity.get(e.pointerId);if(step&&(!(e.relatedTarget instanceof Node)||!step.contains(e.relatedTarget)))releaseQuantity(e.pointerId);},true);
+  document.addEventListener('keydown',e=>{const step=quantityStep(e);if(step&&!e.repeat&&[' ','Enter'].includes(e.key))pressQuantity('key',step);},true);
+  document.addEventListener('keyup',()=>releaseQuantity('key'),true);
+  window.addEventListener('blur',()=>{for(const key of pressedQuantity.keys())releaseQuantity(key);});
+
   function countWord(n) {
     const m = n % 100;
     return `${n} ${m >= 11 && m <= 14 ? 'позиций' : n%10 === 1 ? 'позиция' : n%10 >=2 && n%10 <=4 ? 'позиции' : 'позиций'}`;
@@ -58,7 +138,7 @@
   }
   function updateBackButton() {
     try {
-      const canGoBack = dialog.open || $('picker-dialog').open || cartOpen || appView !== 'home';
+      const canGoBack = quantityEditor.open || dialog.open || $('picker-dialog').open || cartOpen || appView !== 'home';
       if (canGoBack && (!refinedDesign || nativeBackAvailable)) tg?.BackButton.show();
       else tg?.BackButton.hide();
     } catch (_) {}
@@ -148,13 +228,29 @@
       const row=node('div','cart-row');row.dataset.cartKey=key;row.setAttribute('role','group');row.setAttribute('aria-label',title);
       const productButton=button('','cart-product',()=>showDish(item,category,key));productButton.setAttribute('aria-label','Состав: '+title);productButton.append(node('span','cart-row-name',title),node('span','cart-row-price',sum));
       const controls=node('div','cart-stepper');
-      for(const delta of [-1,1]){const b=button('','icon-button',()=>adjustCartLine(key,delta));b.dataset.change=delta;b.setAttribute('aria-label',(delta<0?(line.quantity===1?'Удалить: ':'Уменьшить: '):'Увеличить: ')+title);b.disabled=delta>0&&line.quantity>=99;b.append(icon(delta<0?'minus':'plus'));controls.append(b);if(delta<0){const n=node('output','',line.quantity);n.setAttribute('aria-live','polite');controls.append(n);}}
+      for(const delta of [-1,1]){const b=button('','icon-button',()=>adjustCartLine(key,delta));b.dataset.change=delta;b.setAttribute('aria-label',(delta<0?(line.quantity===1?'Удалить: ':'Уменьшить: '):'Увеличить: ')+title);b.disabled=delta>0&&(line.quantity>=99||item.available===false);b.append(icon(delta<0?'minus':'plus'));controls.append(b);if(delta<0){const n=quantityValue(line.quantity,'Изменить количество: '+title,()=>editProductQuantity(item,option));controls.append(n);}}
       const remove=button('','icon-button cart-line-remove',()=>{cart.delete(key);saveCart();renderCart();$('cart-title').focus({preventScroll:true});});remove.setAttribute('aria-label','Удалить: '+title);remove.append(icon('trash'));
       row.append(productButton,controls,remove);$('cart-items').append(row);
     }
     updateMenuQuantities();if(dialog.open)updateDishAction();
   }
-  function changeCartLine(key,delta){const line=cart.get(key);if(!line)return;const quantity=Math.max(0,Math.min(99,line.quantity+delta));if(quantity)line.quantity=quantity;else cart.delete(key);saveCart();renderCart();}
+  function setProductQuantity(item,option,quantity){
+    const key=cartKey(item.id,option.id),line=cart.get(key),previous=line?.quantity||0;
+    quantity=Math.max(0,Math.min(99,quantity));
+    if(quantity===previous)return;
+    if(quantity>previous&&item.available===false){toast('Блюдо временно недоступно');return;}
+    if(!line&&cart.size>=300){toast('Сначала удалите ненужные позиции из корзины.');return;}
+    if(quantity)cart.set(key,{itemId:item.id,optionId:option.id,quantity});else cart.delete(key);
+    saveCart();renderCart();
+  }
+  function editProductQuantity(item,option){
+    const count=cart.get(cartKey(item.id,option.id))?.quantity||0;
+    openQuantityEditor('Количество',count,0,item.available===false?count:99,value=>setProductQuantity(item,option,value));
+  }
+  function changeCartLine(key,delta){
+    const line=cart.get(key),product=line&&lineProduct(line);if(!product)return;
+    setProductQuantity(product.item,product.option,line.quantity+delta);
+  }
   function adjustCartLine(key,delta){changeCartLine(key,delta);const row=[...$('cart-items').children].find(e=>e.dataset.cartKey===key);(row?.querySelector(`[data-change="${delta}"]`)||$('cart-title')).focus({preventScroll:true});}
   function openCart() {
     if(!catalog||cartOpen) return;
@@ -174,6 +270,7 @@
     const line=cart.get(selectedDishKey());
     $('dish-quantity').hidden=!option;$('dish-remove').hidden=!line;
     $('quantity-value').textContent=line?.quantity||0;
+    $('quantity-value').disabled=!option||currentDish.item.available===false&&!line;
     $('quantity-minus').disabled=!line;
     $('quantity-plus').disabled=!option||currentDish.item.available===false||!!line&&line.quantity>=99;
     $('dish-add').disabled=!option||!line&&currentDish.item.available===false;
@@ -326,7 +423,10 @@
       if(refinedDesign)open.append(copy);else open.append(copy,price,arrow());
       const add=button('','icon-button item-add',()=>{if(item.options.length===1&&Number.isSafeInteger(item.options[0].amount))addProduct(item,item.options[0]);else showDish(item,cat);});
       const minus=button('','icon-button item-minus',()=>{const lines=itemCartLines(item.id);if(lines.length===1)changeCartLine(lines[0][0],-1);else if(lines.length)showDish(item,cat);});minus.append(icon('minus'));
-      const quantity=node('output','item-quantity','0');quantity.setAttribute('aria-live','polite');quantity.setAttribute('aria-label','В корзине: '+item.name);
+      const quantity=quantityValue(0,'Изменить количество: '+item.name,()=>{
+        if(item.options.length!==1){showDish(item,cat);return;}
+        editProductQuantity(item,item.options[0]);
+      },'item-quantity');
       const actions=node('div','item-actions');actions.setAttribute('role','group');actions.setAttribute('aria-label','Количество в корзине: '+item.name);actions.append(minus,quantity,add);
       add.disabled=item.available===false;if(item.available===false)copy.append(node('span','item-description','Временно недоступно'));
       add.append(icon('plus'));if(refinedDesign)row.append(open,price,actions);else row.append(open,actions);$('items').append(row);
@@ -341,6 +441,12 @@
   $('back-to-sections').addEventListener('click',()=>openService('restaurant','home'));
   $('close-dialog').addEventListener('click',closeDish);
   $('dish-add').addEventListener('click',addDish);
+  $('quantity-value').addEventListener('click',()=>{
+    if(!currentDish?.optionId)return;
+    const {item,optionId}=currentDish,option=item.options.find(o=>o.id===optionId);
+    if(!option)return;
+    editProductQuantity(item,option);
+  });
   $('quantity-minus').addEventListener('click',()=>changeQuantity(-1));
   $('quantity-plus').addEventListener('click',()=>changeQuantity(1));
   $('dish-remove').addEventListener('click',()=>{
@@ -423,7 +529,8 @@
     if(view!==previous&&!['native','concept','chat'].includes(view))revealContent($(view+'-view'));
   }
   function goBack() {
-    if($('picker-dialog').open)closePicker();
+    if(quantityEditor.open)closeQuantityEditor();
+    else if($('picker-dialog').open)closePicker();
     else if(dialog.open)closeDish();
     else if(appView==='concept')conceptBack();
     else if(appView==='native')nativeBack();

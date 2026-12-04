@@ -8,8 +8,6 @@
   width: 44px; height: 44px; min-height: 44px; padding: 10px;
   border: 0; border-radius: 50%; background: transparent; color: inherit; box-shadow: none;
 }
-.item-actions .icon-button:hover { background: color-mix(in srgb, var(--button-ink) 12%, transparent); }
-.item-actions .icon-button:active { transform: scale(.94); }
 .item-actions .icon-button:disabled { opacity: .45; background: transparent; }
 .item-actions .icon { width: 22px; height: 22px; }
 .item-actions output { min-width: 24px; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -27,3 +25,56 @@
 }
 .complex-intro h1 { width: min(100%, 220px); height: 58px; margin-bottom: 8px; }
 .loading-brand { width: min(64vw, 260px); height: 68px; margin-inline: auto; }
+
+/* Physical press feedback, independent of sticky WebView hover/active states. */
+:is(.number-stepper,.cart-stepper,.item-actions) .icon-button,
+.quantity-controls button:not(.quantity-value) {
+  border-radius: 10px; background: transparent; transform: none;
+  transition: background-color 140ms ease-out, transform 140ms ease-out;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+:is(.number-stepper,.cart-stepper,.item-actions) .icon-button:is(:hover,:active,:focus),
+.quantity-controls button:not(.quantity-value):is(:hover,:active,:focus) {
+  background: transparent; transform: none;
+}
+:is(.number-stepper,.cart-stepper,.item-actions) .icon-button[data-quantity-pressed],
+.quantity-controls button[data-quantity-pressed] {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  transform: translateY(1px) scale(.91);
+  transition-duration: 65ms;
+}
+:is(.number-stepper,.cart-stepper,.item-actions,.quantity-controls) button.quantity-value {
+  flex: 0 0 auto; width: auto; min-width: 40px; min-height: 44px;
+  border: 0; border-radius: 10px; padding: 0 7px;
+  font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit; text-align: center;
+}
+#quantity-editor {
+  inset: clamp(12px, calc((var(--viewport-height, 100dvh) - 276px) / 2), 170px) 0 auto;
+  margin: 0 auto; width: min(390px, calc(100% - 32px));
+  max-height: calc(var(--viewport-height, 100dvh) - 24px);
+  padding: 20px; border: 1px solid var(--line); border-radius: 22px;
+  background: var(--surface); color: var(--ink);
+  box-shadow: 0 22px 65px #0005;
+}
+#quantity-editor::backdrop { background: #04120b99; backdrop-filter: blur(3px); }
+#quantity-editor-form { display: grid; gap: 12px; }
+.quantity-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.quantity-editor-heading h2 { margin: 0; font-size: clamp(18px, 5.2vw, 21px); line-height: 1.16; }
+#quantity-editor-close { flex: 0 0 44px; width: 44px; height: 44px; padding: 11px; }
+#quantity-editor-current { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
+#quantity-editor-input {
+  width: 100%; min-height: 62px; padding: 7px; border: 1px solid var(--line);
+  border-radius: 15px; background: var(--paper); color: var(--ink); caret-color: var(--green);
+  text-align: center; font-size: 30px; line-height: 1.3; font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#quantity-editor-input:focus { outline: none; border-color: var(--green); }
+#quantity-editor-input::placeholder { color: var(--muted); opacity: 1; }
+#quantity-editor-error { margin: 0; font-size: 13px; color: var(--ink); }
+#quantity-editor .primary-button { width: 100%; margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.number-stepper,.cart-stepper,.item-actions) .icon-button,
+  .quantity-controls button:not(.quantity-value) { transition: none; }
+}

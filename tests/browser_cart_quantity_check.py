@@ -87,7 +87,7 @@ async def main():
                         await page.locator('#quantity-minus').click()
                     await expect(page.locator('#quantity-value')).to_have_text('0')
                     await page.locator('#dish-add').click()
-                    await expect(page.locator('.cart-stepper output')).to_have_text('1')
+                    await expect(page.locator('.cart-stepper .quantity-value')).to_have_text('1')
                     await page.locator('.cart-stepper [data-change="-1"]').click()
                     await expect(page.locator('#cart-empty')).to_be_visible()
                     await page.locator('#cart-back').click()
