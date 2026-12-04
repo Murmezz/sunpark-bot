@@ -823,15 +823,22 @@
     return url;
   }
   async function refreshChat() {return refreshNativeChat();}
+  let renderedChatUpload;
   function renderAttachment() {
+    if(renderedChatUpload===pendingUpload)return;
+    renderedChatUpload=pendingUpload;
+    const pinned=appView==='chat'&&chatAtBottom();
     $('chat-attachment').hidden=!pendingUpload;$('chat-attachment').replaceChildren();
-    if(pendingUpload){$('chat-attachment').append(node('span','',pendingUpload.name));const b=node('button','icon-button');b.type='button';b.setAttribute('aria-label','Убрать вложение');b.append(icon('x'));b.addEventListener('click',()=>{if(pendingUpload?.preview)URL.revokeObjectURL(pendingUpload.preview);pendingUpload=null;renderAttachment();});$('chat-attachment').append(b);}
+    if(pendingUpload){const filename=node('span','',pendingUpload.name);filename.title=pendingUpload.name;$('chat-attachment').append(filename);const b=node('button','icon-button');b.type='button';b.setAttribute('aria-label','Убрать вложение');b.append(icon('x'));b.addEventListener('click',()=>{if(pendingUpload?.preview)URL.revokeObjectURL(pendingUpload.preview);pendingUpload=null;renderAttachment();});$('chat-attachment').append(b);}
+    if(pinned)pinChatLog();
   }
+  // A tap on Send must not dismiss the keyboard and move the button before click.
+  $('chat-send').addEventListener('pointerdown',e=>{if(document.activeElement===$('chat-input'))e.preventDefault();});
   $('chat-form').addEventListener('submit',async e=>{
     e.preventDefault();if(busy||!chatData?.ticket.can_reply)return;
     const text=$('chat-input').value.trim();if(!text&&!pendingUpload)return;
     const sendingKey=nativeChatKey;busy=true;$('chat-send').disabled=true;$('chat-input').readOnly=true;
-    try {const result=await api('chat_send',{ticket:chatNumber,scope:chatScope,text,upload:pendingUpload?.token});if(result.warning)toast(result.warning);chatDrafts.delete(sendingKey);if(nativeChatKey!==sendingKey)return;$('chat-input').value='';$('chat-input').style.height='auto';if(pendingUpload?.preview)URL.revokeObjectURL(pendingUpload.preview);pendingUpload=null;await refreshChat();$('chat-log').scrollTop=$('chat-log').scrollHeight;}
+    try {const result=await api('chat_send',{ticket:chatNumber,scope:chatScope,text,upload:pendingUpload?.token});if(result.warning)toast(result.warning);chatDrafts.delete(sendingKey);if(nativeChatKey!==sendingKey)return;$('chat-input').value='';$('chat-input').style.height='';if(pendingUpload?.preview)URL.revokeObjectURL(pendingUpload.preview);pendingUpload=null;await refreshChat();$('chat-log').scrollTop=$('chat-log').scrollHeight;}
     catch(error){toast(error.message);}finally{busy=false;$('chat-send').disabled=false;$('chat-input').readOnly=false;}
   });
   $('attach-button').addEventListener('click',()=>$('chat-file').click());
@@ -850,7 +857,7 @@
   setInterval(()=>{if(!authExpired&&!document.hidden&&appView==='chat'&&!busy)refreshChat();},6000);
   let expandedViewport={width:innerWidth,height:innerHeight};
   function resize(){
-    const root=document.documentElement;
+    const root=document.documentElement,pinned=appView==='chat'&&chatAtBottom();
     for(const [family,insets] of [['safe',tg?.safeAreaInset],['content',tg?.contentSafeAreaInset]]) {
       for(const edge of ['top','right','bottom','left']) {
         const value=Number(insets?.[edge]);
@@ -863,8 +870,11 @@
     if(!editing||Math.abs(innerWidth-expandedViewport.width)>48)expandedViewport={width:innerWidth,height:available};
     const keyboard=!!editing&&(window.visualViewport?.scale||1)<1.1&&expandedViewport.height-available>120;
     document.body.classList.toggle('is-keyboard-open',keyboard);
-    const compact=appView==='chat'&&(focused||available<600);
+    const compact=appView==='chat'&&(focused||keyboard||available<540);
     document.body.classList.toggle('chat-typing',compact);
+    document.body.classList.toggle('chat-composing',focused);
+    const offset=keyboard&&appView==='chat'?Math.max(0,window.visualViewport?.offsetTop||0):0;
+    root.style.setProperty('--chat-viewport-top',offset+'px');
     const stable=Math.min(Number(tg?.viewportStableHeight)||innerHeight,innerHeight);
     root.style.setProperty('--viewport-height',`${compact||keyboard?available:stable}px`);
     const nav=$('app-nav');
@@ -872,8 +882,9 @@
       const height=Math.ceil(nav.getBoundingClientRect().height),value=height+'px';
       if(height&&root.style.getPropertyValue('--nav-outer-height')!==value)root.style.setProperty('--nav-outer-height',value);
     }
+    if(pinned)pinChatLog();
   }
-  window.visualViewport?.addEventListener('resize',resize);window.addEventListener('resize',resize);
+  window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);
   document.addEventListener('focusin',resize);document.addEventListener('focusout',()=>setTimeout(resize,0));resize();
   try{tg?.onEvent?.('viewportChanged',resize);}catch(_){}
   if(window.ResizeObserver)new ResizeObserver(()=>requestAnimationFrame(resize)).observe($('app-nav'));

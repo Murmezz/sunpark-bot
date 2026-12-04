@@ -169,3 +169,6 @@
 .message-time{float:right;display:block;margin:6px 0 0 12px;font-size:11px;line-height:1.3}
 .chat-bubble .attachment-button{margin:0;min-height:44px}
 .attachment-button>span:last-child{font-weight:600}
+
+/* Keep the layout of shared chat markup unchanged outside the development design. */
+.chat-history { display: contents; }

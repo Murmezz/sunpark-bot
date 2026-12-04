@@ -1,0 +1,190 @@
+"""Exercise the Telegram development chat against synthetic dialogue fixtures only."""
+import asyncio
+import os
+import threading
+from http.server import ThreadingHTTPServer
+
+from playwright.async_api import async_playwright
+
+import serve_mini_app as fixture
+from browser_services_check import telegram_mock
+from test_mini_app import AppHarness
+
+
+async def test_chat(browser, origin, width, dark):
+    page = await browser.new_page(viewport={"width": width, "height": 740},
+                                  is_mobile=True, has_touch=True, color_scheme="dark" if dark else "light")
+    await page.add_init_script("""(() => {
+        const original = window.setInterval;
+        window.setInterval = (callback, ms, ...args) => {
+            if (ms===6000) window.pollChatForTest=callback;
+            return original(callback, ms===6000?600000:ms, ...args);
+        };
+    })()""")
+    page.set_default_timeout(6500)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    reply = {"number": 17, "manager_name": "Александра Константинопольская",
+             "guest_name": "Тестовый гость", "request_type": "booking", "status": "active",
+             "can_reply": True, "manager_id": 1,
+             "details": {"date": "2026-12-10", "time": "19:30", "guests": 2, "comment": "x"*230}}
+    messages = [{"id": n, "text": "Первая строка\nВторая строка" if n % 2 else "ДлинноеСообщение"*18,
+                 "sender_role": ("guest" if n % 2 else "manager"),
+                 "created_at": "2026-12-03T19:00:00Z"} for n in range(1, 21)]
+    messages[-2]["attachment"] = {"kind": "pdf", "name": "Документ"*24+".pdf"}
+    messages[-1]["text"] = "Последнее сообщение"
+    async def api(route):
+        req = route.request.post_data_json
+        if req.get("screen") == "tickets":
+            return await route.fulfill(json={"tickets": [
+                {**reply, "preview": "ДлинноеПревью"*25, "unread": 12},
+                {**reply, "number": 18, "status": "closed", "preview": "Закрыта"},
+                {**reply, "number": 19, "preview": "Пустая переписка"}], "page": 0, "more": False})
+        if req["operation"] == "chat":
+            if req["ticket"] == 19:
+                return await route.fulfill(json={"ticket": {**reply,"number":19},"messages":[]})
+            if req["ticket"] == 18:
+                return await route.fulfill(json={"ticket": {**reply,"number":18,"status":"closed","can_reply":False},"messages":messages})
+            return await route.fulfill(json={"ticket": reply, "messages": messages})
+        if req["operation"] == "upload":
+            return await route.fulfill(json={"token":"fixture", "name":"Очень-длинное-название"*24+".pdf"})
+        if req["operation"] == "chat_send":
+            messages.append({"id":len(messages)+1,"text":req["text"],"sender_role":"guest","created_at":"2026-12-03T19:00:00Z"})
+            return await route.fulfill(json={})
+        return await route.continue_()
+    await page.route("**/api/app", api)
+    mock = telegram_mock(native_back=dark) + """
+sdk.safeAreaInset={top:24,bottom:16,left:0,right:0};
+sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
+"""
+    await page.route("https://telegram.org/js/telegram-web-app.js",
+                     lambda r: r.fulfill(content_type="text/javascript", body=mock))
+    await page.route("https://sunparkspb.ru/**", lambda r: r.abort())
+    await page.goto(origin+"/app-claude")
+    await page.locator("#app-shell").wait_for(state="visible")
+    await page.locator("#app-nav [data-view=inbox]").tap()
+    rows = page.locator(".request-row")
+    await rows.first.wait_for()
+    await page.wait_for_timeout(220)
+    if not os.environ.get("SUNPARK_CHAT_BASELINE"):
+        assert await rows.first.locator(".request-preview").evaluate(
+            "e=>e.scrollHeight > e.clientHeight && e.clientHeight < 48")
+        assert await rows.first.locator(".unread-count").inner_text() == "12"
+    await page.screenshot(path=f"/tmp/sp-chat-{width}-list.png")
+    await rows.first.tap()
+    log = page.locator("#chat-log")
+    field = page.locator("#chat-input")
+    await log.get_by_text("Последнее сообщение").wait_for()
+    await page.wait_for_timeout(280)
+    await page.screenshot(path=f"/tmp/sp-chat-{width}-thread.png")
+    await page.locator("#chat-summary").tap()
+    await field.focus()
+    await field.fill("Строка для проверки\n"*12)
+    await page.set_viewport_size({"width":width,"height":330})
+    await page.wait_for_timeout(200)
+    await page.screenshot(path=f"/tmp/sp-chat-{width}-keyboard.png")
+    if os.environ.get("SUNPARK_CHAT_BASELINE"):
+        print(width, await page.evaluate("""() => Object.fromEntries(
+            ['chat-log','chat-form','chat-details','chat-input'].map(id=>{
+                const r=document.getElementById(id).getBoundingClientRect();
+                return [id,[r.top,r.bottom,r.height]];}))"""))
+        await page.close()
+        return
+    async def composer_visible():
+        assert await page.locator("#chat-form").evaluate("""e => {
+            const r=e.getBoundingClientRect();
+            const bottom=(window.visualViewport?.height || innerHeight)+(window.visualViewport?.offsetTop || 0);
+            return r.width > 0 && r.bottom <= bottom + 1;
+        }""")
+        assert await log.evaluate("e=>e.clientHeight>=55 && e.scrollWidth<=e.clientWidth")
+
+    async def back_to_list():
+        if dark:
+            await page.locator("#tg-mock-back-btn").evaluate("b=>b.click()")
+        else:
+            await page.locator("#chat-back").tap()
+        await rows.first.wait_for()
+
+    await composer_visible()
+    assert await page.locator("#chat-details").is_hidden()
+    assert await page.locator("#app-nav").is_hidden()
+    assert await log.evaluate("e=>e.scrollHeight-e.scrollTop-e.clientHeight<5")
+    assert await log.locator(".attachment-button").first.evaluate(
+        "e=>e.getBoundingClientRect().height <= 56")
+    assert await log.locator(".message-text").first.evaluate("e=>getComputedStyle(e).whiteSpace==='pre-wrap'")
+
+    await page.locator("#chat-file").set_input_files({
+        "name":"Тестовый файл.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.0"})
+    await page.locator("#chat-attachment").wait_for(state="visible")
+    assert await page.locator("#chat-attachment span").first.evaluate("e=>e.scrollWidth>e.clientWidth")
+    await composer_visible()
+    await page.get_by_role("button", name="Убрать вложение").tap()
+    await page.locator("#chat-attachment").wait_for(state="hidden")
+
+    await page.set_viewport_size({"width":width,"height":740})
+    await field.evaluate("e=>e.blur()")
+    await page.locator("#app-nav").wait_for(state="visible")
+    await page.locator("#chat-summary").tap()
+    await page.wait_for_timeout(120)
+    await log.evaluate("e=>e.scrollTop=25")
+    await page.wait_for_timeout(110)
+    assert 20 <= await log.evaluate("e=>e.scrollTop") <= 30
+    messages.append({"id":21,"text":"Новое входящее","sender_role":"manager","created_at":"2026-12-03T19:00:00Z"})
+    await page.evaluate("window.pollChatForTest()")
+    await page.locator("#chat-new").wait_for(state="visible")
+    assert 20 <= await log.evaluate("e=>e.scrollTop") <= 30
+    assert await page.locator("#chat-new").evaluate("""e=>{
+        const log=document.getElementById('chat-log').getBoundingClientRect();
+        const b=e.getBoundingClientRect();
+        return b.top>=log.top && b.bottom<=log.bottom;
+    }""")
+    await page.locator("#chat-new").tap()
+    await page.locator("#chat-new").wait_for(state="hidden")
+    await field.fill("Локальная отправка")
+    async with page.expect_request(lambda r:r.method=="POST" and r.url.endswith("/api/app")
+                                   and r.post_data_json.get("operation")=="chat_send"):
+        await page.locator("#chat-send").tap()
+    await log.get_by_text("Локальная отправка", exact=True).wait_for()
+    assert await field.input_value() == ""
+
+    await back_to_list()
+    await rows.nth(1).tap()
+    await page.locator("#chat-readonly").wait_for(state="visible")
+    assert await page.locator("#chat-form").is_hidden()
+    await back_to_list()
+    await rows.nth(2).tap()
+    await log.get_by_text("Здесь начнётся переписка с менеджером.").wait_for()
+    assert await page.locator("#chat-new").is_hidden()
+    assert await page.locator("#chat-readonly").is_hidden()
+    assert await page.locator("#chat-form").is_visible()
+    await back_to_list()
+    await page.get_by_role("button", name="Управление", exact=True).tap()
+    await page.get_by_role("button", name="Очередь заявок", exact=True).tap()
+    await page.locator(".list-tabs").wait_for()
+    await rows.first.tap()
+    await page.get_by_role("button",name="Быстрый ответ").wait_for()
+    assert await page.get_by_role("button",name="Заметка").is_visible()
+    await composer_visible()
+    assert not errors, errors
+    print(f"{width}px: list, open and closed threads, keyboard, files, scroll and staff controls OK",flush=True)
+    await page.close()
+
+
+async def main():
+    fixture.bot = AppHarness()
+    await fixture.bot.config()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), fixture.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(executable_path=os.environ.get("CHROMIUM"), headless=True,
+                                               args=["--no-sandbox","--disable-dev-shm-usage"])
+            for width, dark in [(320, False), (390, True)]:
+                await test_chat(browser, f"http://127.0.0.1:{server.server_port}", width, dark)
+            await browser.close()
+    finally:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
