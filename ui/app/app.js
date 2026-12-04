@@ -15,6 +15,7 @@
   let cartOpen = false, cartScroll = 0, currentDish = null, storageKey = null, toastTimer, menuScroll = null;
   let appView='home', cartOrigin='menu', flowScope='guest', flowInput=null, inboxScope='guest', chatNumber=0, chatScope='guest', pendingUpload=null, busy=false, chatData=null;
   const cart = new Map(), products = new Map(), mediaCache = new Map();
+  const menuSearchIndex = [];
   // __REDESIGN__
   // __LOADING__
   // __WORKFLOWS__
@@ -282,10 +283,34 @@
     renderItems();
     const selected=$('categories').querySelector('[aria-pressed=true]');if(appView==='menu'&&!query&&selected?.getClientRects().length)selected.scrollIntoView({block:'nearest',inline:'nearest'});
   }
+  function menuSearchWords(text) {
+    return String(text??'').normalize('NFKC').toLocaleLowerCase('ru').replace(/ё/g,'е').match(/[\p{L}\p{N}]+/gu)||[];
+  }
+  function rankedMenuMatches(text) {
+    const terms=[...new Set(menuSearchWords(text))];
+    if(!terms.length)return [];
+    const ranked=[];
+    for(const entry of menuSearchIndex){
+      let rank=0;
+      for(const term of terms){
+        let best=0;
+        for(const [words,exact,prefix,fragment] of entry.fields){
+          if(words.includes(term))best=Math.max(best,exact);
+          else if(words.some(word=>word.startsWith(term)))best=Math.max(best,prefix);
+          // Short infixes match unrelated endings (e.g. «ром» in «сыром»).
+          else if(term.length>=4&&words.some(word=>word.includes(term)))best=Math.max(best,fragment);
+        }
+        if(!best){rank=0;break;}
+        rank+=best;
+      }
+      if(rank)ranked.push({...entry,rank});
+    }
+    return ranked.sort((a,b)=>b.rank-a.rank);
+  }
+
   function renderItems() {
-    const category=catalog.categories.find(c=>c.key===categoryKey),list=[];
-    if(query)catalog.categories.forEach(cat=>cat.items.forEach(item=>{if([item.name,item.description,cat.title].join(' ').toLocaleLowerCase('ru').includes(query))list.push({item,cat});}));
-    else if(category)category.items.forEach(item=>list.push({item,cat:category}));
+    const category=catalog.categories.find(c=>c.key===categoryKey);
+    const list=query?rankedMenuMatches(query):(category?.items||[]).map(item=>({item,cat:category}));
     $('section-title').firstElementChild.textContent=query?'Результаты поиска':category?.title||'Меню';
     $('catalog-hint').textContent=list.length?'':query?'Ничего не найдено. Попробуйте другое название.':'В этом разделе пока нет блюд.';
     $('catalog-hint').hidden=!!list.length;$('category-footer').textContent=query?'':category?.footer||'';
@@ -415,8 +440,16 @@
     catalog.categories = data.categories;
     const food = data.groups.findIndex(group => groupName(group.title) === 'Еда');
     if (food >= 0) groupIndex = food;
+    menuSearchIndex.length=0;
     for (const category of data.categories) {
-      for (const item of category.items) products.set(item.id, {item, category});
+      for (const item of category.items) {
+        products.set(item.id, {item, category});
+        menuSearchIndex.push({item,cat:category,fields:[
+          [menuSearchWords(item.name),100,52,16],
+          [menuSearchWords(item.description),80,42,10],
+          [menuSearchWords(category.title+' '+(item.section||'')),65,28,5],
+        ]});
+      }
     }
     restoreCart();
     for (const order of confirmedRestaurantOrders.values()) cClearPaidCart(order);

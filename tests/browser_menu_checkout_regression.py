@@ -1,5 +1,6 @@
 """Regression checks against /app-claude; booking responses are local fixtures."""
 import asyncio
+import json
 import os
 import shutil
 import threading
@@ -191,6 +192,15 @@ async def check_page(browser, origin, width, height):
         await page.keyboard.insert_text("вино")
         assert "Совиньон Блан" in await page.locator("#items").inner_text()
         assert await page.locator("#cart-launcher").is_hidden()
+        await field.fill("ром")
+        names = await page.locator("#items .item-open .name").all_text_contents()
+        assert names == ["Ром сауэр", "Пряный дайкири", "Куба либре"], names
+        await field.fill("РОМ, ЛАЙМ")
+        assert await page.locator("#items .item-open .name").all_text_contents() == ["Пряный дайкири"]
+        await field.fill("КИЗЕЛЕВЫЙ")
+        assert await page.locator("#items .item-open .name").all_text_contents() == []
+        await field.fill("березовый")
+        assert await page.locator("#items .item-open .name").all_text_contents() == ["Берёзовый сок"]
         await page.evaluate("""() => {
             delete visualViewport.height;
             visualViewport.dispatchEvent(new Event('resize'));
@@ -198,7 +208,7 @@ async def check_page(browser, origin, width, height):
         await page.locator("#cart-launcher").wait_for(state="visible")
         assert await page.locator("#cart-launcher-total").inner_text() == "740 ₽"
         assert not errors, errors
-        print(f"{width}×{height}: search, variant card, cart back, unavailable payment and paid-item reconciliation OK")
+        print(f"{width}×{height}: search relevance, keyboard, guest count and checkout regressions OK")
     finally:
         await page.close()
 
@@ -206,6 +216,18 @@ async def check_page(browser, origin, width, height):
 async def main():
     fixture.bot = BookingHarness()
     await fixture.bot.seed()
+    db = fixture.bot.db
+    config = json.loads(db.execute("SELECT value FROM config WHERE key='menu'").fetchone()[0])
+    menu = config["MENU"]
+    menu["snacks"]["items"].insert(0, ["Детские макароны с сыром", "С тёртым сыром", "400 ₽"])
+    menu["beer"]["sections"][0][1].append(["Пиво с фруктовым ароматом", "Аромат манго", "350 ₽"])
+    menu["cocktails"]["items"].extend([
+        ["Куба либре", "Кола с ромом", "600 ₽"],
+        ["Пряный дайкири", "Белый ром, лайм", "690 ₽"],
+        ["Ром сауэр", "Цитрусовый коктейль", "700 ₽"],
+    ])
+    menu["hot_drinks"]["items"].append(["Берёзовый сок", "", "200 ₽"])
+    db.execute("UPDATE config SET value=? WHERE key='menu'", (json.dumps(config, ensure_ascii=False),))
     server = ThreadingHTTPServer(("127.0.0.1", 0), fixture.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
