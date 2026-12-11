@@ -69,7 +69,12 @@ async def main():
                 assert '1 320 ₽' == await page.locator('#cart-launcher-total').inner_text()
                 await row.locator('.item-add').tap()
                 await page.get_by_role('button',name=re.compile('^Бекон.*140')).tap()
+                await page.get_by_role('button',name=re.compile('^Зелень.*50')).tap()
+                assert await page.locator('#dish-topping-summary').inner_text() == 'Зелень, Бекон'
+                assert '710 ₽' in await page.locator('#dish-add').inner_text()
                 await page.get_by_role('button',name='Без топинга',exact=True).tap()
+                assert await page.locator('#dish-topping-summary').inner_text() == 'Без топинга'
+                assert '520 ₽' in await page.locator('#dish-add').inner_text()
                 await page.locator('#dish-add').tap()
                 await row.locator('.item-minus').tap()
                 assert await page.locator('#dish-existing').get_attribute('open') is not None

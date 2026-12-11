@@ -34,11 +34,10 @@ class ToppingsMenuTests(unittest.TestCase):
         with_cheese = resolve_topped_option(product, '0~cheese')
         self.assertEqual(with_cheese['amount'], 66000)
         self.assertEqual(with_cheese['label'], 'Сыр')
-        for bad in ['0~crab', '0~cheese~cheese', '1~cheese', '0~', '0~cheese~greens']:
+        for bad in ['0~crab', '0~cheese~cheese', '1~cheese', '0~']:
             self.assertIsNone(resolve_topped_option(product, bad))
-        multi = {**product, 'topping_limit': 2}
-        self.assertIsNone(resolve_topped_option(multi, '0~greens~cheese'))
-        self.assertEqual(resolve_topped_option(multi, '0~cheese~greens')['amount'], 71000)
+        self.assertIsNone(resolve_topped_option(product, '0~greens~cheese'))
+        self.assertEqual(resolve_topped_option(product, '0~cheese~greens')['amount'], 71000)
         edited = copy.deepcopy(MENU)
         edited['breakfast']['footer'] = FOOTER.replace('140 ₽', '150 ₽')
         new_product = set_menu_toppings(preview_catalog(edited, SECTIONS))['categories'][0]['items'][0]
@@ -54,14 +53,14 @@ class ToppingsQuoteTests(unittest.IsolatedAsyncioTestCase):
         request = dict(service='restaurant', guests=2, name='Иван', phone='+79001234567',
                        arrival=str(bot.day)+'T18:00', items=[
                            {'itemId': product['id'], 'optionId': '0', 'quantity': 1},
-                           {'itemId': product['id'], 'optionId': '0~cheese', 'quantity': 2},
+                           {'itemId': product['id'], 'optionId': '0~cheese~greens', 'quantity': 2},
                        ])
         async def quote():
             return await bot.booking_read({'id': 1}, {'action': 'quote', 'values': request}, MENU, SECTIONS, cfg)
         out = await quote()
-        self.assertEqual(out['amount'], 184000)
-        self.assertEqual(out['data']['items'][1]['option'], 'Сыр')
-        self.assertEqual(out['data']['items'][1]['option_id'], '0~cheese')
+        self.assertEqual(out['amount'], 194000)
+        self.assertEqual(out['data']['items'][1]['option'], 'Сыр · Зелень')
+        self.assertEqual(out['data']['items'][1]['option_id'], '0~cheese~greens')
         request['items'][1]['optionId'] = '0~crab'
         with self.assertRaises(WorkflowError):
             await quote()

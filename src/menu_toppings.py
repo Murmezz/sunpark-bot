@@ -2,7 +2,6 @@
 import re
 import unicodedata
 
-TOPPING_LIMIT = 1
 
 _NAMES = dict(zip(
     'greens tomatoes paprika mushrooms cheese bacon trout shrimp mint lemon honey ginger syrup milk cream oatmilk poached_egg crab'.split(),
@@ -52,7 +51,7 @@ def set_menu_toppings(catalog):
             choices = _parse(source)
             if choices:
                 item['toppings'] = choices
-                item['topping_limit'] = TOPPING_LIMIT
+                item['topping_limit'] = len(choices)
                 item['toppings_source'] = 'description' if from_description else 'footer'
     return catalog
 
