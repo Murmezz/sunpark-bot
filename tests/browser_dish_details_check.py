@@ -53,7 +53,16 @@ async def main():
                     await page.locator('#close-dialog').tap()
                 await page.get_by_role('button', name=re.compile('^Яйцо Бенедикт,')).tap()
                 assert await page.locator('#dish-nutrition').is_hidden()
+                assert await page.locator('#dish-facts').is_hidden()
                 await page.locator('.option-choice', has_text='С форелью').tap()
+                assert await page.locator('#dish-options').is_visible()
+                assert await page.locator('#dish-toppings').is_visible()
+                assert await page.evaluate('''() => {
+                  const nodes=['dish-section','dish-name','dish-options','dish-toppings','dish-weight','dish-nutrition'].map(id=>document.getElementById(id));
+                  return nodes.slice(1).every((n,i)=>n.getBoundingClientRect().top > nodes[i].getBoundingClientRect().top);
+                }''')
+                assert await page.locator('#dish-nutrition-values dd').first.evaluate('e => parseFloat(getComputedStyle(e).fontSize) >= 15')
+                assert await page.locator('#dish-dialog').evaluate('e => e.scrollWidth <= e.clientWidth+1')
                 assert await page.locator('#dish-nutrition-values dd').first.inner_text() == '190 ккал'
                 await page.locator('.option-choice', has_text='С ростбифом').tap()
                 assert await page.locator('#dish-nutrition-values dd').first.inner_text() == '195 ккал'

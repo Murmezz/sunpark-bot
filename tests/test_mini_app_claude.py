@@ -59,6 +59,16 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request(f'{path}?v=old')).headers['cache-control'], 'no-store')
         self.assertEqual((await self.request('/app-claude')).headers['cache-control'], 'no-store')
 
+    async def test_dish_choices_come_before_portion_and_nutrition(self):
+        html = (await self.request('/app-claude')).body
+        ids = ('dish-section', 'dish-name', 'dish-options', 'dish-toppings',
+               'dish-facts', 'dish-weight', 'dish-nutrition', 'dish-description', 'dish-add')
+        self.assertEqual([html.index(f'id="{key}"') for key in ids],
+                         sorted(html.index(f'id="{key}"') for key in ids))
+        self.assertIn("$('dish-facts').hidden=weight.hidden&&box.hidden", CLAUDE_SCRIPT)
+        self.assertIn('grid-template-columns: repeat(2, minmax(0,1fr))', CLAUDE_STYLE)
+        self.assertNotIn('id="dish-facts"', APP_HTML)
+
     async def test_graphite_theme_is_scoped_to_the_preview(self):
         for color in ('--paper: #141414', '--surface: #1f1f1f',
                       '--bubble: #2b2b2b', '--green: #b9d99a'):

@@ -24,17 +24,18 @@ HTML_PATCHES = (
     <button id="close-dialog" class="close-dialog" type="button" aria-label="Закрыть карточку блюда"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
     <p id="dish-section" class="dish-section"></p>
     <h2 id="dish-name"></h2>
-    <div class="dish-meta">
-      <p id="dish-price" class="dish-price"></p><span id="dish-weight" class="dish-weight" hidden></span>
-    </div>
     <fieldset id="dish-options" class="dish-options" hidden><legend>Выберите вариант</legend><div id="dish-option-list"></div></fieldset>
+    <div id="dish-facts" class="dish-facts" hidden>
+      <p class="dish-serving" hidden><span>Вес порции</span><strong id="dish-weight" class="dish-weight" hidden></strong></p>
+      <section id="dish-nutrition" class="dish-nutrition" aria-labelledby="dish-nutrition-title" aria-live="polite" hidden>
+        <h3 id="dish-nutrition-title">Пищевая ценность <span>на 100 г</span></h3>
+        <dl class="dish-nutrition-grid" id="dish-nutrition-values"></dl>
+      </section>
+    </div>
     <div id="dish-description-divider" class="detail-rule"></div>
     <h3 id="dish-description-heading">Состав и подача</h3>
     <p id="dish-description" class="dish-description"></p>
-    <section id="dish-nutrition" class="dish-nutrition" aria-labelledby="dish-nutrition-title" aria-live="polite" hidden>
-      <h3 id="dish-nutrition-title">Пищевая ценность <span>на 100 г</span></h3>
-      <dl class="dish-nutrition-grid" id="dish-nutrition-values"></dl>
-    </section>
+    <p id="dish-price" class="dish-price"></p>
     <p id="dish-footer" class="dish-footer"></p>
     <div id="dish-quantity" class="dish-quantity" hidden><span>В корзине</span><div class="quantity-controls"><button id="quantity-minus" type="button" aria-label="Уменьшить количество">−</button><button id="quantity-value" class="quantity-value" type="button" aria-label="Изменить количество">1</button><button id="quantity-plus" type="button" aria-label="Увеличить количество">+</button></div></div>
 """),
@@ -56,6 +57,8 @@ JS_PATCHES = (
     weight.setAttribute('aria-label',weight.hidden?'':'Вес порции: '+weight.textContent);
     const n=details?.nutrition;
     box.hidden=!(Array.isArray(n)&&n.length===4&&n.every(v=>Number.isFinite(v)&&v>=0));
+    weight.parentElement.hidden=weight.hidden;
+    $('dish-facts').hidden=weight.hidden&&box.hidden;
     values.replaceChildren();
     if(box.hidden)return;
     for(const [label,value,unit] of [['Энергия',n[3],'ккал'],['Белки',n[0],'г'],['Жиры',n[1],'г'],['Углеводы',n[2],'г']]){
@@ -113,21 +116,21 @@ JS_PATCHES = (
 
 DISH_CSS = r"""
 /* Guest dish sheet: keep serving size separate from the per-100 g values. */
-#dish-dialog .dish-section { color: var(--green); margin: 0 42px 10px 0; padding: 0; overflow-wrap: anywhere; }
+#dish-dialog .dish-section { color: var(--green); margin: 0 42px 5px 0; padding: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 #dish-dialog h2 { font-size: clamp(22px,6.6vw,30px); line-height: 1.16; }
-#dish-dialog .dish-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#dish-dialog .dish-meta:has(> [hidden] + [hidden]) { display: none; }
-#dish-dialog .dish-price { margin: 12px 0 0; font-size: 19px; }
-#dish-dialog .dish-weight { display: inline-flex; align-items: center; border-radius: var(--radius-pill); color: var(--green); background: var(--soft); margin: 12px 0 0; padding: 4px 10px; font-size: 13px; font-weight: 650; }
+#dish-dialog .dish-price { margin: 10px 0 0; font-size: 17px; }
 #dish-dialog [hidden] { display: none !important; }
-#dish-dialog .dish-nutrition { padding: clamp(10px,4vw,16px); margin: 16px 0; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-control); }
-#dish-dialog .dish-nutrition h3 { margin: 0 0 10px; display: flex; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; font-size: 14px; }
-#dish-dialog .dish-nutrition h3 span { color: var(--green); font-size: 12px; font-weight: 500; }
+#dish-dialog .dish-facts { margin: 12px 0; padding: 12px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-detail); }
+#dish-dialog .dish-serving { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; font-size: 15px; }
+#dish-dialog .dish-weight { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dish-dialog .dish-serving:not([hidden]) + .dish-nutrition { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+#dish-dialog .dish-nutrition h3 { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 16px; }
+#dish-dialog .dish-nutrition h3 span { color: var(--muted); font-size: 13px; font-weight: 550; white-space: nowrap; }
 .dish-nutrition-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; margin: 0; }
-.dish-nutrition-cell { padding: 8px 5px; background: var(--surface-alt); border-radius: 12px; text-align: center; min-width: 0; }
-.dish-nutrition-cell dt { font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
-.dish-nutrition-cell dd { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 650; margin: 3px 0 0; line-height: 1.3; }
-@media (max-width: 355px) {
+.dish-nutrition-cell { padding: 7px 3px; background: var(--surface-alt); border-radius: 10px; text-align: center; min-width: 0; }
+.dish-nutrition-cell dt { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.dish-nutrition-cell dd { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 650; margin: 3px 0 0; line-height: 1.3; overflow-wrap: anywhere; }
+@media (max-width: 374px) {
   .dish-nutrition-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 """

@@ -7,7 +7,9 @@ TOPPING_HTML = r"""    <details id="dish-toppings" class="dish-extras" hidden>
       <div id="dish-topping-options" class="dish-topping-options" role="group" aria-label="Выбор топинга"></div>
     </details>
     <p id="dish-topping-edit" class="dish-topping-edit" hidden></p>
-    <details id="dish-existing" class="dish-extras" hidden>
+"""
+
+EXISTING_HTML = r"""    <details id="dish-existing" class="dish-extras" hidden>
       <summary><span>Уже в корзине</span><strong>Изменить</strong></summary>
       <div id="dish-existing-lines" class="dish-topping-options"></div>
     </details>
@@ -21,37 +23,31 @@ TOPPING_CSS = r"""
 .items .item-row:active { background: var(--surface-alt); }
 #dish-dialog { padding-top: 21px; }
 #dish-dialog::before { margin: -10px auto 10px; height: 3px; }
-#dish-dialog .dish-section { margin: 0 42px 3px 0; line-height: 1.3; }
+#dish-dialog .dish-section { line-height: 1.35; }
 #dish-dialog h2 { font-size: clamp(22px,6.1vw,27px); }
-#dish-dialog .dish-price, #dish-dialog .dish-weight { margin-top: 5px; }
 #dish-dialog .detail-rule { margin: 10px 0; }
-#dish-dialog #dish-description-heading { margin: 0 0 3px; font-size: 14px; }
-#dish-dialog .dish-description { margin: 0 0 8px; line-height: 1.45; }
+#dish-dialog #dish-description-heading { margin: 0 0 4px; font-size: 16px; }
+#dish-dialog .dish-description { margin: 0 0 8px; font-size: 16px; line-height: 1.45; }
 #dish-dialog .dish-options { margin: 8px 0; }
-#dish-dialog .dish-options legend { font-size: 14px; margin-bottom: 5px; }
+#dish-dialog .dish-options legend { font-size: 16px; margin-bottom: 6px; }
 #dish-dialog .option-choice { min-height: 44px; padding: 7px 10px; }
 #dish-dialog .dish-options>div { gap: 5px; }
-#dish-dialog .dish-nutrition { padding: 8px 10px; margin: 8px 0; border-radius: var(--radius-detail); }
-#dish-dialog .dish-nutrition h3 { margin-bottom: 5px; }
-#dish-dialog .dish-nutrition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-#dish-dialog .dish-nutrition-cell { padding: 4px 2px; }
-#dish-dialog .dish-nutrition-cell dd { margin-top: 2px; font-size: 12px; }
 #dish-dialog .dish-footer { margin: 7px 0 0; line-height: 1.4; }
 #dish-dialog .dish-actions { margin-top: 8px; padding-top: 8px; padding-bottom: max(10px, var(--safe-bottom)); bottom: calc(-1 * max(20px, var(--safe-bottom))); }
 #dish-dialog .dish-quantity { margin: 0 0 6px; }
 #dish-dialog #dish-add { min-height: 46px; }
 #dish-dialog .dish-actions .secondary-button { margin-top: 3px; }
 .dish-extras { border: 1px solid var(--line); margin: 8px 0; background: var(--surface); border-radius: var(--radius-detail); }
-.dish-extras summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; font-size: 14px; cursor: pointer; list-style: none; }
+.dish-extras summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 11px; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
 .dish-extras summary::-webkit-details-marker { display: none; }
-.dish-extras summary strong { margin-left: auto; font-size: 13px; font-weight: 600; text-align: right; overflow-wrap: anywhere; color: var(--green); }
+.dish-extras summary strong { margin-left: auto; font-size: 15px; font-weight: 600; text-align: right; overflow-wrap: anywhere; color: var(--green); }
 .dish-extras summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid var(--green); border-bottom: 1.5px solid var(--green); transform: rotate(45deg); margin: -4px 3px 0 2px; flex: none; }
 .dish-extras[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
 .dish-topping-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 1px 7px 7px; }
-.dish-topping-choice { min-height: 44px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); text-align: left; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
-.dish-topping-choice small { display: block; color: var(--green); font-size: 12px; }
+.dish-topping-choice { min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); text-align: left; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.dish-topping-choice small { display: block; color: var(--green); font-size: 13px; }
 .dish-topping-choice[aria-pressed=true] { border-color: var(--green); background: var(--surface-alt); font-weight: 650; }
-.dish-topping-edit { font-size: 13px; color: var(--green); margin: 6px 0; }
+.dish-topping-edit { font-size: 15px; color: var(--green); margin: 6px 0; }
 /* Clip two panes to the list area, leaving the sticky header and rail in place. */
 #catalog-view.menu-swipe-active > :is(#items,#catalog-hint,#category-footer) { visibility: hidden; }
 .menu-swipe-overlay { position: fixed; z-index: 4; overflow: hidden; pointer-events: none; contain: paint; background: var(--paper); }
@@ -312,10 +308,11 @@ REPLACEMENTS = (
 )
 
 def topping_preview_assets(html, js):
-    anchor = '    <p id="dish-footer" class="dish-footer"></p>'
-    if html.count(anchor) != 1 or any(js.count(before) != count for before, _, count in REPLACEMENTS):
+    facts = '    <div id="dish-facts" class="dish-facts" hidden>'
+    footer = '    <p id="dish-footer" class="dish-footer"></p>'
+    if html.count(facts) != 1 or html.count(footer) != 1 or any(js.count(before) != count for before, _, count in REPLACEMENTS):
         logging.warning("Dish topping preview anchors changed; leaving the base dish UI intact")
         return html, js
     for before, after, _ in REPLACEMENTS:
         js = js.replace(before, after)
-    return html.replace(anchor, TOPPING_HTML + anchor), js
+    return html.replace(facts, TOPPING_HTML + facts, 1).replace(footer, EXISTING_HTML + footer, 1), js
