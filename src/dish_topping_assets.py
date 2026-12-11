@@ -63,6 +63,123 @@ TOPPING_CSS = r"""
 """
 
 REPLACEMENTS = (
+    (r"""  function rankedMenuMatches(text) {
+    const terms=[...new Set(menuSearchWords(text))];
+    if(!terms.length)return [];
+    const ranked=[];
+    for(const entry of menuSearchIndex){
+      let rank=0;
+      for(const term of terms){
+        let best=0;
+        for(const [words,exact,prefix,fragment] of entry.fields){
+          if(words.includes(term))best=Math.max(best,exact);
+          else if(words.some(word=>word.startsWith(term)))best=Math.max(best,prefix);
+          // Short infixes match unrelated endings (e.g. «ром» in «сыром»).
+          else if(term.length>=4&&words.some(word=>word.includes(term)))best=Math.max(best,fragment);
+        }
+        if(!best){rank=0;break;}
+        rank+=best;
+      }
+      if(rank)ranked.push({...entry,rank});
+    }
+    return ranked.sort((a,b)=>b.rank-a.rank);
+  }
+""", r"""  // The aliases augment the catalog; spelling and word forms work for new dishes too.
+  const menuAliases=new Map();
+  for(const [term,...forms] of [
+    ['пиво','пивас','пивасик','пивасика','пивасикам','пивко','пивка','пивком','пивчанский','пивчик','beer'],
+    ['картофель','картошка','картошечка','картошки','картошку','картошечку','картошкой'],
+    ['курица','курочка','курочки','курочку','куриной','куриный','куриные','chicken'],
+    ['бургеры','бургерок','бургерчик','бургерчика','burger','burgers'],
+    ['шашлык','шашлычок','шашлычка','шашлычки','шашлычку'],
+    ['салат','салатик','салатика','салатики','salad'],['суп','супчик','супчика','супчиком','soup'],
+    ['сырники','сырнички','сырничков','сырничек'],['блинчики','блины','блинчик','блинчики'],
+    ['овсяная','овсянка','овсянку','овсянкой'],['стейк','стейкчик','стейки','steak'],
+    ['вино','винцо','винишко','винчика','wine'],['кофе','кофеек','кофейку','coffee'],
+    ['чай','чаек','чайку','чайчик','tea'],['лимонад','лимонадик','lemonade'],
+    ['коктейли','коктель','коктели','коктейльчик','коктейльчики','cocktail','cocktails'],
+    ['мохито','mojito'],['латте','latte'],['капучино','cappuccino'],['чизкейк','cheesecake'],
+    ['мороженое','мороженка','мороженку','мороженки'],['креветки','креветочки','креветочку','shrimp'],
+    ['томаты','помидор','помидора','помидоры','помидорки','помидорчик'],
+    ['завтраки','завтрак','позавтракать','breakfast'],['сладкое','десерт','десертик','десерты'],
+    ['безалкогольный','безалкогольное','безалкогольные','безалк','безалка','безалко'],
+  ]) for(const word of [term,...forms])menuAliases.set(word,term);
+  const menuSearchStop=new Set(['с','со','в','на','и','из','для','по','к','за']);
+  const menuSearchEnd=/(?:иями|ями|ами|ого|его|ому|ему|ыми|ими|ой|ей|ом|ем|ам|ям|ах|ях|ов|ев|ые|ие|ый|ий|ая|яя|ое|ее|ую|юю|а|я|ы|и|у|ю|е|о)$/u;
+  function menuWordStem(word){
+    if(word.length<=3||!/[а-я]$/u.test(word))return word;
+    const base=word.replace(menuSearchEnd,'');
+    return base.length>=3?base:word;
+  }
+  function menuEditDistance(a,b){
+    let before=null,prev=Array.from({length:b.length+1},(_,i)=>i);
+    for(let i=1;i<=a.length;i++){
+      const row=[i];
+      for(let j=1;j<=b.length;j++){
+        row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+Number(a[i-1]!==b[j-1]));
+        if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])row[j]=Math.min(row[j],before[j-2]+1);
+      }
+      before=prev;prev=row;
+    }
+    return prev[b.length];
+  }
+  function menuWordScore(term,word,stem,alias){
+    if(word===term)return 120;
+    const mapped=menuAliases.get(word);
+    if((alias||mapped)&&(alias||term)===(mapped||word))return 100;
+    if(term.length>=3&&word.length>=3&&stem===menuWordStem(word))return 94;
+    if(term.length>=2&&word.startsWith(term))return 84;
+    if(term.length<4||word.length<4||term.length>40||word.length>40||/[0-9]/u.test(term+word))return 0;
+    const maxDistance=term.length>=8&&word.length>=8&&term[0]===word[0]?2:1;
+    if(Math.abs(term.length-word.length)>maxDistance||(term.length===4&&term[0]!==word[0]))return 0;
+    const distance=menuEditDistance(term,word);
+    return distance<=maxDistance?48-9*distance:0;
+  }
+  function rankedMenuMatches(text) {
+    const words=[...new Set(menuSearchWords(text))];
+    if(!words.length)return [];
+    const meaningful=words.filter(word=>!menuSearchStop.has(word));
+    const terms=meaningful.length?meaningful:words;
+    // Cache scores across positions; category and ingredient words often repeat.
+    const scores=terms.map(term=>{
+      const cache=new Map(),stem=menuWordStem(term),alias=menuAliases.get(term);
+      return word=>{
+        if(!cache.has(word))cache.set(word,menuWordScore(term,word,stem,alias));
+        return cache.get(word);
+      };
+    });
+    const ranked=[];
+    for(const entry of menuSearchIndex){
+      let rank=0,misses=0;
+      for(const score of scores){
+        let best=0,quality=0;
+        for(const [tokens,boost] of entry.fields){
+          for(const word of tokens){
+            const match=score(word);
+            if(match&&match+boost>best){best=match+boost;quality=match;}
+          }
+        }
+        if(!best){rank=0;break;}
+        if(quality<48)misses++;
+        rank+=best;
+      }
+      if(rank)ranked.push({...entry,rank,misses});
+    }
+    // Only fall back to typos if no complete non-fuzzy match can satisfy the query.
+    const minimum=ranked.reduce((n,entry)=>Math.min(n,entry.misses),scores.length);
+    return ranked.filter(entry=>entry.misses===minimum).sort((a,b)=>b.rank-a.rank);
+  }
+""", 1),
+    (r"""        menuSearchIndex.push({item,cat:category,fields:[
+          [menuSearchWords(item.name),100,52,16],
+          [menuSearchWords(item.description),80,42,10],
+          [menuSearchWords(category.title+' '+(item.section||'')),65,28,5],
+        ]});""", r"""        menuSearchIndex.push({item,cat:category,fields:[
+          [menuSearchWords(item.name),27],
+          [menuSearchWords((item.options||[]).map(option=>option.label||'').join(' ')),18],
+          [menuSearchWords(item.description),13],
+          [menuSearchWords(category.title+' '+(item.section||'')),5],
+        ]});""", 1),
     (r"""function updateMenuQuantities() {""", r"""function updateMenuQuantities(target=$('items')) {""", 1),
     (r"""for(const row of $('items').querySelectorAll('.item-row[data-item-id]'))""", r"""for(const row of target.querySelectorAll('.item-row[data-item-id]'))""", 1),
     (r"""    $('status').textContent='';$('items').replaceChildren();let section='';""", r"""    $('status').textContent='';

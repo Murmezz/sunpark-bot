@@ -1,0 +1,74 @@
+"""Global Russian/colloquial search through the real preview UI, with local menu data."""
+import asyncio
+import json
+import os
+import re
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+import serve_mini_app as fixture
+from browser_services_check import telegram_mock
+from test_mini_app import AppHarness
+from test_menu_preview import signed
+
+
+async def main():
+    fixture.bot = AppHarness()
+    raw = (Path(__file__).resolve().parents[1] / 'worker.js').read_text()
+    default = json.loads(re.search(r'const DEFAULT_MENU = (\{.*?\n\});', raw, re.S)[1])
+    keys = ('breakfast', 'kids', 'sides', 'beer', 'cocktails')
+    await fixture.bot.db_run("UPDATE config SET value=? WHERE key='menu'", json.dumps({
+        'MENU': {k: default[k] for k in keys},
+        'MENU_SECTIONS': [('Кухня', list(keys[:3])), ('Бар', list(keys[3:]))],
+    }, ensure_ascii=False))
+    server = ThreadingHTTPServer(('127.0.0.1', 0), fixture.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(executable_path=os.environ.get('CHROMIUM', '/usr/bin/chromium'), args=['--no-sandbox'])
+            page = await browser.new_page(viewport={'width': 390, 'height': 750}, color_scheme='dark', is_mobile=True, has_touch=True)
+            page.set_default_timeout(6000)
+            await page.emulate_media(reduced_motion='reduce')
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            mock = re.sub(r'window.Telegram.WebApp.initData=.*?;', lambda _: 'window.Telegram.WebApp.initData=' + repr(signed(2)) + ';', telegram_mock(), count=1)
+            await page.route('https://telegram.org/js/telegram-web-app.js', lambda r: r.fulfill(content_type='text/javascript', body=mock))
+            await page.route('https://sunparkspb.ru/**', lambda r: r.abort())
+            await page.goto(f'http://127.0.0.1:{server.server_port}/app-claude')
+            await page.locator('#home-services [data-service=restaurant]').tap()
+            await page.locator('#restaurant-menu').tap()
+            field = page.locator('#search')
+            if not await field.is_visible():
+                await page.locator('.menu-search-shortcut').tap()
+
+            async def find(query):
+                await field.fill(query)
+                return await page.locator('#items .name').all_text_contents()
+            for word in ('пивасик', 'пивко', 'пивом', 'пивка'):
+                hits = await find(word)
+                assert any('Шпатен' in name for name in hits), (word, hits)
+            for word in ('сырнички', 'сырнки', 'сырников'):
+                hits = await find(word)
+                assert hits and hits[0] == 'Сырники', (word, hits)
+            for word in ('ром', 'рома'):
+                hits = await find(word)
+                assert 'Мохито' in hits and 'Лонг Айленд' in hits, (word, hits)
+                assert not any('Шпатен' in name for name in hits), (word, hits)
+                assert await page.locator('#items .subsection').all_text_contents() == ['Коктейли'], (word, hits)
+            hits = await find('бенедикт с форелью')
+            assert hits == ['Яйцо Бенедикт'], hits
+            hits = await find('мохито')
+            assert hits and hits[0] == 'Мохито', hits
+            assert not await find('кораблестроение')
+            assert not errors, errors
+            await browser.close()
+    finally:
+        server.shutdown()
+    print('Preview search: exact terms, Russian forms, slang, typos, and cross-category ranking passed.')
+
+
+if __name__ == '__main__':
+    asyncio.run(main())

@@ -15,6 +15,31 @@ from test_mini_app import AppHarness
 from test_menu_preview import signed
 
 
+async def check_pull_to_close(page):
+    await page.emulate_media(reduced_motion='no-preference')
+    cdp = await page.context.new_cdp_session(page)
+    handle = page.locator('#dish-drag-handle')
+    dialog = page.locator('#dish-dialog')
+    await page.wait_for_timeout(160)
+
+    async def drag(distance):
+        box = await handle.bounding_box()
+        x, y = round(box['x'] + box['width'] / 2), round(box['y'] + 13)
+        await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x':x,'y':y}]})
+        await cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x':x,'y':y+distance}]})
+        follow = await dialog.evaluate('e => e.style.translate')
+        assert follow == f'0px {distance}px', follow
+        await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
+    await drag(28)
+    await page.wait_for_function("() => document.querySelector('#dish-dialog').style.translate === ''")
+    assert await dialog.is_visible()
+    await drag(118)
+    await dialog.wait_for(state='hidden')
+    assert await page.evaluate("!document.body.classList.contains('modal-open')")
+    await cdp.detach()
+
+
 async def main():
     fixture.bot = AppHarness()
     raw = (Path(__file__).resolve().parents[1] / 'worker.js').read_text()
@@ -72,6 +97,10 @@ async def main():
                 assert await page.locator('#dish-weight').is_hidden()
                 assert await page.locator('#dish-nutrition').is_hidden()
                 assert await page.locator('#dish-description').is_visible()
+                await check_pull_to_close(page)
+                await page.get_by_role('button', name=re.compile('^Омлет')).tap()
+                await page.locator('#close-dialog').tap()
+                assert await page.locator('#dish-dialog').is_hidden()
                 assert not errors, errors
                 await page.close()
             await browser.close()

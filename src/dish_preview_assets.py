@@ -22,8 +22,11 @@ HTML_PATCHES = (
 """, r"""  <dialog id="picker-dialog" class="picker-dialog" aria-labelledby="picker-title"><div id="picker-content"></div></dialog>
   <dialog id="dish-dialog" aria-labelledby="dish-name">
     <button id="close-dialog" class="close-dialog" type="button" aria-label="Закрыть карточку блюда"><span class="icon" data-icon="x" aria-hidden="true"></span></button>
-    <p id="dish-section" class="dish-section"></p>
-    <h2 id="dish-name"></h2>
+    <header id="dish-drag-handle" class="dish-sheet-header">
+      <span class="dish-sheet-grip" aria-hidden="true"></span>
+      <p id="dish-section" class="dish-section"></p>
+      <h2 id="dish-name"></h2>
+    </header>
     <fieldset id="dish-options" class="dish-options" hidden><legend>Выберите вариант</legend><div id="dish-option-list"></div></fieldset>
     <div id="dish-facts" class="dish-facts" hidden>
       <p class="dish-serving" hidden><span>Вес порции</span><strong id="dish-weight" class="dish-weight" hidden></strong></p>
@@ -42,6 +45,56 @@ HTML_PATCHES = (
 )
 
 JS_PATCHES = (
+    (r"""  function closeDish() {
+    if(dialog.open) dialog.close();""", r"""  function closeDish() {
+    resetDishDrag();
+    if(dialog.open) dialog.close();"""),
+    (r"""  $('close-dialog').addEventListener('click',closeDish);""", r"""  let dishDrag=null, dishDragTimer=0;
+  const dishHandle=$('dish-drag-handle');
+  const dishReduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  function resetDishDrag(){
+    const drag=dishDrag;
+    dishDrag=null;
+    clearTimeout(dishDragTimer);
+    dishDragTimer=0;
+    dialog.classList.remove('dish-sheet-settling');
+    dialog.style.removeProperty('translate');
+    if(drag&&dishHandle.hasPointerCapture(drag.id))dishHandle.releasePointerCapture(drag.id);
+  }
+  function finishDishDrag(e,cancelled=false){
+    const drag=dishDrag;
+    if(!drag||e.pointerId!==drag.id)return;
+    dishDrag=null;
+    if(!drag.moving){resetDishDrag();return;}
+    const dismiss=!cancelled&&drag.dy>=Math.min(96,dialog.offsetHeight*.24);
+    if(dishReduced.matches){if(dismiss)closeDish();else resetDishDrag();return;}
+    dialog.classList.add('dish-sheet-settling');
+    dialog.style.translate=dismiss?'0 '+Math.ceil(Math.max(0,innerHeight-dialog.getBoundingClientRect().top)+drag.dy+8)+'px':'0 0';
+    dishDragTimer=setTimeout(dismiss?closeDish:resetDishDrag,230);
+  }
+  dishHandle.addEventListener('pointerdown',e=>{
+    if(!dialog.open||!e.isPrimary||e.button!==0||dishDrag||dishDragTimer||dialog.scrollTop>1)return;
+    dishDrag={id:e.pointerId,x:e.clientX,y:e.clientY,dy:0,moving:false};
+    dishHandle.setPointerCapture(e.pointerId);
+  });
+  dishHandle.addEventListener('pointermove',e=>{
+    const drag=dishDrag;
+    if(!drag||drag.id!==e.pointerId)return;
+    const dy=e.clientY-drag.y, dx=Math.abs(e.clientX-drag.x);
+    if(!drag.moving){
+      if(dx>12&&dx>Math.abs(dy)||dy< -12){resetDishDrag();return;}
+      if(dy<7||dy<dx*1.25)return;
+      drag.moving=true;
+    }
+    drag.dy=Math.max(0,dy);
+    if(!dishReduced.matches)dialog.style.translate='0 '+drag.dy+'px';
+  });
+  dishHandle.addEventListener('pointerup',finishDishDrag);
+  dishHandle.addEventListener('pointercancel',e=>finishDishDrag(e,true));
+  dishHandle.addEventListener('lostpointercapture',e=>finishDishDrag(e,true));
+  dialog.addEventListener('close',()=>{if(!dialog.open)resetDishDrag();});
+  $('close-dialog').addEventListener('click',closeDish);"""),
+
     (r"""    renderHub(); updateBackButton(); scrollPage();
   }
   function showDish(item, category, editKey=null) {
@@ -116,6 +169,13 @@ JS_PATCHES = (
 
 DISH_CSS = r"""
 /* Guest dish sheet: keep serving size separate from the per-100 g values. */
+#dish-dialog:has(.dish-sheet-header)::before { display: none; }
+.dish-sheet-header { position: relative; margin: -21px 0 0; padding-top: 24px; touch-action: none; cursor: grab; }
+#dish-dialog:has(.dish-sheet-header) > .close-dialog { z-index: 1; }
+.dish-sheet-header:active { cursor: grabbing; }
+.dish-sheet-grip { position: absolute; top: 11px; left: 50%; width: 36px; height: 3px; border-radius: 4px; background: var(--line); transform: translateX(-50%); }
+#dish-dialog.dish-sheet-settling { transition: translate 210ms cubic-bezier(.22,.72,.24,1); }
+@media (prefers-reduced-motion: reduce) { #dish-dialog.dish-sheet-settling { transition: none; } }
 #dish-dialog .dish-section { color: var(--green); margin: 0 42px 5px 0; padding: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 #dish-dialog h2 { font-size: clamp(22px,6.6vw,30px); line-height: 1.16; }
 #dish-dialog .dish-price { margin: 10px 0 0; font-size: 17px; }
