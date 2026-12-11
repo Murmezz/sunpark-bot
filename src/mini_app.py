@@ -9,11 +9,12 @@ import time
 import uuid
 from urllib.parse import parse_qsl, urlparse
 
+from dish_details import add_dish_details
 from menu_preview import preview_catalog, read_preview_body
 from mini_app_auth import authenticate_app
 from mini_app_photos import PHOTO_FILES
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_LOGO, APP_ICONS
-from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, FONT_PATH, VERSIONED_ASSETS
+from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, CLAUDE_SCRIPT, SCRIPT_PATH, FONT_PATH, VERSIONED_ASSETS
 from app_workflows import AppWorkflowsMixin, WorkflowError
 from services import service_catalog
 from app_bookings import BookingsMixin
@@ -357,6 +358,7 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
 
     async def app_catalog(self, menu, sections, ready):
         data = preview_catalog(menu, sections)
+        add_dish_details(data)
         if ready:
             stopped = await self.db_all('SELECT item_id FROM miniapp_v2_menu_status WHERE available=0')
             stopped_ids = {str(row.item_id) for row in stopped.results}
@@ -457,6 +459,7 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
                 '/app-claude': (CLAUDE_HTML, 'text/html; charset=utf-8'),
                 '/app-claude/style.css': (CLAUDE_STYLE, 'text/css; charset=utf-8'),
                 FONT_PATH: (CLAUDE_FONT, 'font/woff2'),
+                SCRIPT_PATH: (CLAUDE_SCRIPT, 'application/javascript; charset=utf-8'),
                 '/app-claude/leaf.webp': (CLAUDE_LEAF, 'image/webp'),
             })
             if path == '/app/legacy':

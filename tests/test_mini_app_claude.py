@@ -7,7 +7,7 @@ from unittest.mock import patch
 from test_mini_app import AppHarness, app_request
 from test_menu_preview import FakeResponse
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_ICONS
-from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, FONT_PATH, CLAUDE_LEAF, CLAUDE_STYLE, VERSIONED_ASSETS
+from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, FONT_PATH, CLAUDE_LEAF, CLAUDE_STYLE, CLAUDE_SCRIPT, SCRIPT_PATH, VERSIONED_ASSETS
 
 
 class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
@@ -25,6 +25,10 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.request('/app')).body, APP_HTML)
         self.assertEqual((await self.request('/app/style.css')).body, APP_CSS)
         self.assertEqual((await self.request('/app/app.js')).body, APP_JS)
+        self.assertEqual((await self.request(SCRIPT_PATH)).body, CLAUDE_SCRIPT)
+        self.assertIn('renderDishDetails', CLAUDE_SCRIPT)
+        self.assertNotIn('renderDishDetails', APP_JS)
+        self.assertIn('dish-nutrition-values', CLAUDE_HTML)
 
     async def test_variant_styles_and_security_headers(self):
         original = await self.request('/app')
@@ -44,7 +48,7 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(CLAUDE_STYLE.count('@font-face'), 1)
 
     async def test_versioned_assets_can_be_reused_on_the_next_launch(self):
-        bodies = {FONT_PATH: CLAUDE_FONT, '/app-claude/style.css': CLAUDE_STYLE, '/app/app.js': APP_JS,
+        bodies = {FONT_PATH: CLAUDE_FONT, '/app-claude/style.css': CLAUDE_STYLE, SCRIPT_PATH: CLAUDE_SCRIPT,
                   '/app-claude/leaf.webp': CLAUDE_LEAF, '/app/icons/brand-wordmark.svg': APP_ICONS['brand-wordmark']}
         for path, version in VERSIONED_ASSETS.items():
             url = f'{path}?v={version}'
