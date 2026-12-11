@@ -59,6 +59,14 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request(f'{path}?v=old')).headers['cache-control'], 'no-store')
         self.assertEqual((await self.request('/app-claude')).headers['cache-control'], 'no-store')
 
+    async def test_graphite_theme_is_scoped_to_the_preview(self):
+        for color in ('--paper: #141414', '--surface: #1f1f1f',
+                      '--bubble: #2b2b2b', '--green: #b9d99a'):
+            self.assertIn(color, CLAUDE_STYLE)
+            self.assertNotIn(color, APP_CSS)
+        self.assertIn("refinedDesign?(dark?'#141414':'#f5f7f0'):(dark?'#101c18':'#f8f5eb')", CLAUDE_SCRIPT)
+        self.assertIn('--paper: #f5f7f0', CLAUDE_STYLE)
+
     async def test_variant_does_not_add_an_api_or_shared_asset_copy(self):
         self.assertEqual((await self.request('/app-claude', 'POST')).status, 405)
         self.assertEqual((await self.request('/app-claude/missing')).status, 404)

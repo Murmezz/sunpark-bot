@@ -21,23 +21,27 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --paper: #102119; --ink: #f2f5e9; --body-ink: #e6eddf; --muted: #b6c4b7;
-    --green: #b9d99a; --button-ink: #12271a; --line: #385441; --soft: #203c2c;
-    --accent: #b9d99a; --surface: #172e22; --surface-alt: #1e3b2b; --field-line: #75917d;
-    --danger: #ffb29e; --warning: #f2ce82; --warning-bg: #4a391e;
+    --paper: #141414; --ink: #f3f3f3; --body-ink: #f3f3f3; --muted: #bebebe;
+    --green: #b9d99a; --button-ink: #171c14; --line: #404040; --soft: #2b2b2b;
+    --accent: #b9d99a; --surface: #1f1f1f; --surface-alt: #272727; --field-line: #777777;
+    --danger: #ffb29e; --warning: #f2ce82; --warning-bg: #4a391e; --bubble: #2b2b2b;
   }
 }
 :root[data-theme=dark] {
-  --paper: #102119; --ink: #f2f5e9; --body-ink: #e6eddf; --muted: #b6c4b7;
-  --green: #b9d99a; --button-ink: #12271a; --line: #385441; --soft: #203c2c;
-  --accent: #b9d99a; --surface: #172e22; --surface-alt: #1e3b2b; --field-line: #75917d;
-  --danger: #ffb29e; --warning: #f2ce82; --warning-bg: #4a391e;
+  --paper: #141414; --ink: #f3f3f3; --body-ink: #f3f3f3; --muted: #bebebe;
+  --green: #b9d99a; --button-ink: #171c14; --line: #404040; --soft: #2b2b2b;
+  --accent: #b9d99a; --surface: #1f1f1f; --surface-alt: #272727; --field-line: #777777;
+  --danger: #ffb29e; --warning: #f2ce82; --warning-bg: #4a391e; --bubble: #2b2b2b;
 }
-/* Keep ordinary text at one contrast level in each theme. */
-:root, :root[data-theme=dark], :root:not([data-theme]) {
-  --body-ink: var(--ink);
-  --muted: var(--ink);
+/* Keep the existing light theme; dark secondary text has its own contrast. */
+:root { --body-ink: var(--ink); --muted: var(--ink); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --muted: #bebebe; }
 }
+:root[data-theme=dark] { --muted: #bebebe; }
+:root[data-theme=dark] .concept-photo > :is(button, figcaption) { background: #141414d9; }
+:root[data-theme=dark] dialog::backdrop,
+:root[data-theme=dark] :is(#quantity-editor,#cart-remove-dialog)::backdrop { background: #000a; }
 body { font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 body, button, input, textarea, select, h1, h2, h3, h4, .page-title, .ruled-title,
 .native-title, .calendar-month, .concept-title, .loading-brand, .complex-intro h1,

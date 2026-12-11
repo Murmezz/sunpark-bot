@@ -27,7 +27,7 @@
   function applyTheme() {
     const dark=systemDark?.matches?true:systemLight?.matches?false:tg?.colorScheme==='dark';
     document.documentElement.dataset.theme=dark?'dark':'light';
-    const background=refinedDesign?(dark?'#102119':'#f5f7f0'):(dark?'#101c18':'#f8f5eb');
+    const background=refinedDesign?(dark?'#141414':'#f5f7f0'):(dark?'#101c18':'#f8f5eb');
     try {tg?.setHeaderColor(background);tg?.setBackgroundColor(background);tg?.setBottomBarColor?.(background);} catch (_) {}
   }
   applyTheme();
