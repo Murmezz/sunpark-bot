@@ -15,13 +15,15 @@ from test_mini_app import AppHarness
 from test_menu_preview import signed
 
 
-async def drag(cdp, x, y, dx, dy):
+async def drag(cdp, x, y, dx, dy, before_release=None):
     def point(a, b):
         return dict(x=a, y=b, id=1)
     await cdp.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[point(x,y)]))
     for step in range(1,10):
         await cdp.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[
             point(x+dx*step/9, y+dy*step/9)]))
+    if before_release:
+        await before_release()
     await cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
 
 
@@ -40,7 +42,7 @@ async def main():
         async with async_playwright() as p:
             browser = await p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'), args=['--no-sandbox'])
             for width in (320,390,800):
-                page=await browser.new_page(viewport={'width':width,'height':750},color_scheme='dark',is_mobile=True,has_touch=True,reduced_motion='reduce')
+                page=await browser.new_page(viewport={'width':width,'height':750},color_scheme='dark',is_mobile=True,has_touch=True,reduced_motion='no-preference' if width==390 else 'reduce')
                 cdp=await page.context.new_cdp_session(page)
                 page.set_default_timeout(5000)
                 errors=[]
@@ -53,15 +55,35 @@ async def main():
                 await page.locator('#restaurant-menu').tap()
                 async def selected():
                     return await page.locator('#categories [aria-pressed=true]').get_attribute('data-category')
-                async def on_card(dx,dy,plus=False):
+                async def on_card(dx,dy,plus=False,before_release=None,after_release=None):
                     card=page.locator('.item-row').first
                     target=card.locator('.item-add' if plus else '.item-open')
                     box=await target.bounding_box()
                     assert box is not None, (width,dx,dy)
                     x=box['x']+box['width']/2
-                    await drag(cdp,x,box['y']+box['height']/2,dx,dy)
+                    await drag(cdp,x,box['y']+box['height']/2,dx,dy,before_release)
+                    if after_release:
+                        await after_release()
+                    await page.locator('.menu-swipe-overlay').wait_for(state='detached')
                 assert await selected()=='hot'
-                await on_card(-106,6)
+                async def while_dragged():
+                    assert await selected()=='hot'
+                    layer=page.locator('.menu-swipe-overlay')
+                    assert await layer.get_attribute('aria-hidden')=='true'
+                    assert await page.locator('.menu-swipe-neighbor .menu-swipe-label').inner_text()=='Мангал'
+                    assert await page.locator('.menu-swipe-neighbor .item-row').count()>0
+                    await page.wait_for_function("()=>{const e=document.querySelector('.menu-swipe-track');return e&&new DOMMatrix(getComputedStyle(e).transform).m41<-104;}")
+                    shift=await page.locator('.menu-swipe-track').evaluate('(e)=>new DOMMatrix(getComputedStyle(e).transform).m41')
+                    assert -108<shift<-104, (width,shift)
+                    visible=await layer.evaluate('(e)=>{const a=e.getBoundingClientRect(),b=e.querySelector(".menu-swipe-neighbor").getBoundingClientRect();return a.right-b.left;}')
+                    assert 90<visible<100, (width,visible)
+                    if width==390 and os.environ.get('SWIPE_SCREENSHOT'):
+                        await page.screenshot(path=os.environ['SWIPE_SCREENSHOT'])
+                async def after_release():
+                    if width==390:
+                        assert await selected()=='hot'
+                        assert await page.locator('.menu-swipe-overlay.is-settling').count()==1
+                await on_card(-106,6,before_release=while_dragged,after_release=after_release)
                 assert await selected()=='grill', (width,await selected())
                 assert await page.locator('#dish-dialog').is_hidden()
                 assert await page.locator('#cart-launcher').is_hidden()
@@ -72,7 +94,10 @@ async def main():
                 assert await selected()=='sides'  # no wrap
                 await on_card(106,0)
                 assert await selected()=='grill'
-                await on_card(-20,0)
+                async def short_preview():
+                    assert await selected()=='grill'
+                    assert await page.locator('.menu-swipe-neighbor .menu-swipe-label').inner_text()=='Гарниры и соусы'
+                await on_card(-30,0,before_release=short_preview)
                 assert await selected()=='grill'
                 before=await page.locator('#app-scroll').evaluate('(e)=>e.scrollTop')
                 await on_card(7,-155)
@@ -98,7 +123,7 @@ async def main():
             await browser.close()
     finally:
         server.shutdown()
-    print('Menu swipe: both directions, edges, vertical scroll, tabs, no ghost taps and no modal switch (320/390/800).')
+    print('Menu drag: preview before release, frame alignment, animated commit, short drag snap-back, edges, scroll, tabs and controls (320/390/800).')
 
 
 if __name__=='__main__':

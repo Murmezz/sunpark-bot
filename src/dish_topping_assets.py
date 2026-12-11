@@ -52,63 +52,164 @@ TOPPING_CSS = r"""
 .dish-topping-choice small { display: block; color: var(--green); font-size: 12px; }
 .dish-topping-choice[aria-pressed=true] { border-color: var(--green); background: var(--surface-alt); font-weight: 650; }
 .dish-topping-edit { font-size: 13px; color: var(--green); margin: 6px 0; }
+/* Clip two panes to the list area, leaving the sticky header and rail in place. */
+#catalog-view.menu-swipe-active > :is(#items,#catalog-hint,#category-footer) { visibility: hidden; }
+.menu-swipe-overlay { position: fixed; z-index: 4; overflow: hidden; pointer-events: none; contain: paint; background: var(--paper); }
+.menu-swipe-track { position: absolute; inset: 0; will-change: transform; }
+.menu-swipe-overlay.is-settling .menu-swipe-track { transition: transform 190ms cubic-bezier(.22,.72,.24,1); }
+.menu-swipe-pane { position: absolute; inset: 0; width: 100%; }
+.menu-swipe-pane > .items { position: absolute; inset-inline: 0; }
+.menu-swipe-label { display: block; position: absolute; z-index: 1; top: 4px; max-width: 90%; overflow-wrap: anywhere; text-align: center; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--ink); background: var(--paper); font-size: 13px; font-weight: 650; }
+.menu-swipe-neighbor[data-direction=left] .menu-swipe-label { right: 7px; }
+.menu-swipe-neighbor[data-direction=right] .menu-swipe-label { left: 7px; }
+@media (prefers-reduced-motion: reduce) { .menu-swipe-overlay.is-settling .menu-swipe-track { transition: none; } }
+
 """
 
 REPLACEMENTS = (
+    (r"""function updateMenuQuantities() {""", r"""function updateMenuQuantities(target=$('items')) {""", 1),
+    (r"""for(const row of $('items').querySelectorAll('.item-row[data-item-id]'))""", r"""for(const row of target.querySelectorAll('.item-row[data-item-id]'))""", 1),
+    (r"""    $('status').textContent='';$('items').replaceChildren();let section='';""", r"""    $('status').textContent='';
+    const target=$('items');target.replaceChildren();fillMenuRows(target,list,!!query);
+    updateMenuQuantities();updateBackButton();
+  }
+
+  function fillMenuRows(target,list,searching) {
+    let section='';""", 1),
+    (r"""      const next=query?cat.title:item.section;if(next&&next!==section)$('items').append(node('h3','subsection',next));section=next;""", r"""      const next=searching?cat.title:item.section;if(next&&next!==section)target.append(node('h3','subsection',next));section=next;""", 1),
+    (r"""$('items').append(row);
+    }
+    updateMenuQuantities();updateBackButton();
+  }""", r"""target.append(row);
+    }
+  }""", 1),
     (r"""  $('search').addEventListener('input',e=>{""", r"""
-  // The tabs retain their native horizontal scroll. Swipes elsewhere in the
-  // restaurant menu page the visible category, never the outer Telegram sheet.
+  // Drag the actual list out and render the adjacent category before release.
+  // The clone is inert, so a gesture can never open a dish or change a quantity.
   function setupMenuSwipe() {
-    const menu=$('menu-view');
-    let gesture=null, blockTouchClick=false;
+    const menu=$('menu-view'), view=$('catalog-view'), items=$('items');
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+    let gesture=null, settling=null, blockTouchClick=false;
     const enabled=()=>appView==='menu'&&!menu.hidden&&!$('menu-hub').hidden&&!query&&
       document.activeElement!==$('search')&&!document.querySelector('dialog[open]');
+    const stable=g=>enabled()&&g.cat===categoryKey&&g.group===groupIndex;
+    function cleanup(g){
+      g.layer?.remove();
+      view.classList.remove('menu-swipe-active');
+      if(settling===g)settling=null;
+    }
+    function initScene(g){
+      if(g.layer)return true;
+      const rect=items.getBoundingClientRect(), scroll=appScroll.getBoundingClientRect();
+      const rail=$('categories').getBoundingClientRect(), header=menu.querySelector('.menu-topline')?.getBoundingClientRect();
+      const top=Math.max(rect.top,scroll.top,rail.bottom,header?.bottom||0);
+      if(rect.width<100||scroll.bottom-top<40)return false;
+      const layer=node('div','menu-swipe-overlay'), track=node('div','menu-swipe-track');
+      layer.inert=true;layer.setAttribute('aria-hidden','true');
+      Object.assign(layer.style,{left:rect.left+'px',top:top+'px',width:rect.width+'px',height:(scroll.bottom-top)+'px'});
+      const active=node('div','menu-swipe-pane'), copy=items.cloneNode(true);
+      copy.removeAttribute('id');copy.className='items';
+      copy.style.top=(rect.top-top)+'px';active.append(copy);track.append(active);layer.append(track);
+      g.width=rect.width;g.travel=rect.width+10;g.layer=layer;g.track=track;
+      g.nextTop=Math.max(0,pageScrollTop()+Math.min(0,rect.top-top));
+      menu.append(layer);view.classList.add('menu-swipe-active');
+      return true;
+    }
+    function adjacent(g,dir){
+      if(g.dir===dir)return;
+      g.dir=dir;
+      g.neighbor?.remove();g.neighbor=null;g.next=null;
+      const keys=Array.from($('categories').querySelectorAll('button[data-category]'),b=>b.dataset.category);
+      const index=keys.indexOf(g.cat);
+      const key=index>=0?keys[index+dir]:null;
+      const category=key?catalog.categories.find(c=>c.key===key):null;
+      if(!category)return;
+      const pane=node('div','menu-swipe-pane menu-swipe-neighbor'), list=node('div','items');
+      pane.style.left=(dir*g.travel)+'px';pane.dataset.direction=dir<0?'left':'right';
+      fillMenuRows(list,category.items.map(item=>({item,cat:category})),false);
+      updateMenuQuantities(list);
+      if(!list.children.length)list.append(node('p','catalog-hint','В этом разделе пока нет блюд.'));
+      pane.append(list,node('span','menu-swipe-label',category.title));
+      g.track.append(pane);g.neighbor=pane;g.next=key;
+    }
+    const position=(g,x)=>{g.track.style.transform='translate3d('+x+'px,0,0)';};
+    function drag(g,dx){
+      if(!initScene(g))return;
+      adjacent(g,dx<0?1:-1);
+      const offset=g.next?Math.max(-g.travel,Math.min(g.travel,dx)):Math.sign(dx)*Math.min(30,Math.abs(dx)*.24);
+      position(g,offset);
+    }
+    function settle(g,commit){
+      if(!g.layer)return;
+      settling=g;
+      const finish=()=>{
+        if(settling!==g)return;
+        if(commit&&stable(g)&&g.next){
+          categoryKey=g.next;
+          renderHub();
+          scrollPage(g.nextTop);
+        }
+        cleanup(g);
+      };
+      if(reduced.matches){finish();return;}
+      // Read the drag position before applying the release transition.
+      g.track.getBoundingClientRect();
+      g.layer.classList.add('is-settling');
+      g.track.addEventListener('transitionend',event=>{
+        if(event.target===g.track&&event.propertyName==='transform')finish();
+      });
+      position(g,commit?-g.dir*g.travel:0);
+      setTimeout(finish,250);
+    }
     menu.addEventListener('touchstart',event=>{
+      if(gesture?.layer){cleanup(gesture);gesture=null;blockTouchClick=true;return;}
       gesture=null;
-      blockTouchClick=false;
-      if(!enabled()||event.touches.length!==1||
+      blockTouchClick=!!settling;
+      if(settling||!enabled()||event.touches.length!==1||
           event.target.closest?.('#categories,#groups,#menu-search,input,textarea,select,[contenteditable=true]'))return;
       const t=event.touches[0];
       gesture={id:t.identifier,x:t.clientX,y:t.clientY,axis:null,cat:categoryKey,group:groupIndex};
     },{passive:true});
     menu.addEventListener('touchmove',event=>{
-      if(!gesture)return;
-      if(!enabled()||event.touches.length!==1){gesture=null;return;}
-      const t=event.touches[0];
-      if(t.identifier!==gesture.id){gesture=null;return;}
-      const dx=Math.abs(t.clientX-gesture.x), dy=Math.abs(t.clientY-gesture.y);
-      if(!gesture.axis&&Math.max(dx,dy)>=12){
-        if(dx>dy*1.35)gesture.axis='horizontal';
-        else if(dy>=dx)gesture.axis='vertical';
-      }
-      if(gesture.axis==='horizontal'&&event.cancelable)event.preventDefault();
-    },{passive:false});
-    menu.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
-    menu.addEventListener('touchend',event=>{
       const g=gesture;
-      gesture=null;
-      if(g?.axis!=='horizontal'||!enabled()||g.cat!==categoryKey||g.group!==groupIndex||event.touches.length)return;
+      if(!g)return;
+      if(!stable(g)||event.touches.length!==1||event.touches[0].identifier!==g.id){
+        gesture=null;if(g.layer)cleanup(g);return;
+      }
+      const t=event.touches[0], dx=t.clientX-g.x, dy=t.clientY-g.y;
+      if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=12){
+        if(Math.abs(dx)>Math.abs(dy)*1.35)g.axis='horizontal';
+        else if(Math.abs(dy)>=Math.abs(dx))g.axis='vertical';
+      }
+      if(g.axis==='horizontal'){
+        if(event.cancelable)event.preventDefault();
+        drag(g,dx);
+      }
+    },{passive:false});
+    menu.addEventListener('touchcancel',()=>{
+      const g=gesture;gesture=null;if(g?.layer)settle(g,false);
+    },{passive:true});
+    menu.addEventListener('touchend',event=>{
+      const g=gesture;gesture=null;
+      if(g?.axis!=='horizontal'||!g.layer)return;
       const t=Array.from(event.changedTouches).find(x=>x.identifier===g.id);
-      if(!t)return;
-      const dx=t.clientX-g.x, dy=t.clientY-g.y;
-      const threshold=Math.max(46,Math.min(72,menu.clientWidth*.14));
-      if(Math.abs(dx)<threshold||Math.abs(dx)<Math.abs(dy)*1.4)return;
+      if(!t||!stable(g)||event.touches.length){settle(g,false);return;}
+      const dx=t.clientX-g.x,dy=t.clientY-g.y,threshold=Math.max(46,Math.min(72,g.width*.14));
       blockTouchClick=true;
       if(event.cancelable)event.preventDefault();
-      const chips=Array.from($('categories').querySelectorAll('button[data-category]'));
-      const current=chips.findIndex(b=>b.dataset.category===categoryKey);
-      const next=current>=0?chips[current+(dx<0?1:-1)]:null;
-      if(!next)return;
-      next.click();
-      scrollPage();
+      const commit=!!g.next&&g.dir===(dx<0?1:-1)&&Math.abs(dx)>=threshold&&Math.abs(dx)>=Math.abs(dy)*1.4;
+      settle(g,commit);
     },{passive:false});
     menu.addEventListener('click',event=>{
       if(blockTouchClick&&(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents)){
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        blockTouchClick=false;
+        event.preventDefault();event.stopImmediatePropagation();blockTouchClick=false;
       }
     },true);
+    window.addEventListener('resize',()=>{
+      if(gesture?.layer)cleanup(gesture);
+      if(settling)cleanup(settling);
+      gesture=null;
+    },{passive:true});
   }
   setupMenuSwipe();
   $('search').addEventListener('input',e=>{""", 1),
