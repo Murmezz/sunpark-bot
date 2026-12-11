@@ -19,10 +19,15 @@ async def main():
     fixture.bot = AppHarness()
     raw = (Path(__file__).resolve().parents[1] / 'worker.js').read_text()
     default = json.loads(re.search(r'const DEFAULT_MENU = (\{.*?\n\});', raw, re.S)[1])
-    keys = ('breakfast', 'kids', 'sides', 'beer', 'cocktails')
+    default['halloween'] = {'title': 'Halloween-меню', 'items': [
+        ['Тыквенная панна-котта', 'Десерт из Halloween-меню', '500 ₽'],
+        ['Ведьмино болото · алкогольный + десерт', 'Алкогольный коктейль и десерт из Halloween-меню', '900 ₽'],
+        ['Ведьмино болото · безалкогольный + десерт', 'Безалкогольный коктейль и десерт из Halloween-меню', '850 ₽'],
+    ]}
+    keys = ('breakfast', 'kids', 'sides', 'beer', 'cocktails', 'cold_drinks', 'halloween')
     await fixture.bot.db_run("UPDATE config SET value=? WHERE key='menu'", json.dumps({
         'MENU': {k: default[k] for k in keys},
-        'MENU_SECTIONS': [('Кухня', list(keys[:3])), ('Бар', list(keys[3:]))],
+        'MENU_SECTIONS': [('Кухня', list(keys[:3])), ('Бар', list(keys[3:6])), ('Сезонное', ['halloween'])],
     }, ensure_ascii=False))
     server = ThreadingHTTPServer(('127.0.0.1', 0), fixture.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -58,6 +63,14 @@ async def main():
                 assert 'Мохито' in hits and 'Лонг Айленд' in hits, (word, hits)
                 assert not any('Шпатен' in name for name in hits), (word, hits)
                 assert await page.locator('#items .subsection').all_text_contents() == ['Коктейли'], (word, hits)
+            expected_bar = [row[0] for row in default['cocktails']['items']]
+            expected_others = ['Молочный коктейль', 'Фрозен мохито',
+                               'Ведьмино болото · алкогольный + десерт',
+                               'Ведьмино болото · безалкогольный + десерт']
+            for word in ('коктейль', 'коктейля', 'коктейлей', 'коктейли', 'кокйтейли', 'коктель', 'cocktails'):
+                hits = await find(word)
+                assert hits == expected_bar + expected_others, (word, hits)
+            assert await find('молочный коктейль') == ['Молочный коктейль']
             hits = await find('бенедикт с форелью')
             assert hits == ['Яйцо Бенедикт'], hits
             hits = await find('мохито')

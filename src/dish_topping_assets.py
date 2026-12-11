@@ -97,7 +97,7 @@ REPLACEMENTS = (
     ['овсяная','овсянка','овсянку','овсянкой'],['стейк','стейкчик','стейки','steak'],
     ['вино','винцо','винишко','винчика','wine'],['кофе','кофеек','кофейку','coffee'],
     ['чай','чаек','чайку','чайчик','tea'],['лимонад','лимонадик','lemonade'],
-    ['коктейли','коктель','коктели','коктейльчик','коктейльчики','cocktail','cocktails'],
+    ['коктейли','коктейль','коктейля','коктейлю','коктейлем','коктейле','коктейлей','коктейлями','коктейлях','коктель','коктели','кокйтейль','кокйтейли','коктейлиь','коктейльчик','коктейльчики','cocktail','cocktails'],
     ['мохито','mojito'],['латте','latte'],['капучино','cappuccino'],['чизкейк','cheesecake'],
     ['мороженое','мороженка','мороженку','мороженки'],['креветки','креветочки','креветочку','shrimp'],
     ['томаты','помидор','помидора','помидоры','помидорки','помидорчик'],
@@ -140,6 +140,21 @@ REPLACEMENTS = (
     if(!words.length)return [];
     const meaningful=words.filter(word=>!menuSearchStop.has(word));
     const terms=meaningful.length?meaningful:words;
+    // A drink type is a category request, not a misspelling of a product name.
+    // Keep the entire bar category together, then related drinks elsewhere.
+    if(terms.length===1&&menuAliases.get(terms[0])==='коктейли'){
+      const main=[], related=[];
+      for(const entry of menuSearchIndex){
+        if(entry.cat.key==='cocktails'){main.push(entry);continue;}
+        const name=menuSearchWords(entry.item.name);
+        const description=menuSearchWords(entry.item.description);
+        const namedCocktail=name.some(word=>menuAliases.get(word)==='коктейли');
+        const seasonalCocktail=entry.cat.key==='halloween'&&description.some(word=>menuAliases.get(word)==='коктейли');
+        const frozenMojito=entry.cat.key==='cold_drinks'&&name.includes('фрозен')&&name.includes('мохито');
+        if(namedCocktail||seasonalCocktail||frozenMojito)related.push(entry);
+      }
+      if(main.length||related.length)return [...main,...related];
+    }
     // Cache scores across positions; category and ingredient words often repeat.
     const scores=terms.map(term=>{
       const cache=new Map(),stem=menuWordStem(term),alias=menuAliases.get(term);
