@@ -55,6 +55,63 @@ TOPPING_CSS = r"""
 """
 
 REPLACEMENTS = (
+    (r"""  $('search').addEventListener('input',e=>{""", r"""
+  // The tabs retain their native horizontal scroll. Swipes elsewhere in the
+  // restaurant menu page the visible category, never the outer Telegram sheet.
+  function setupMenuSwipe() {
+    const menu=$('menu-view');
+    let gesture=null, blockTouchClick=false;
+    const enabled=()=>appView==='menu'&&!menu.hidden&&!$('menu-hub').hidden&&!query&&
+      document.activeElement!==$('search')&&!document.querySelector('dialog[open]');
+    menu.addEventListener('touchstart',event=>{
+      gesture=null;
+      blockTouchClick=false;
+      if(!enabled()||event.touches.length!==1||
+          event.target.closest?.('#categories,#groups,#menu-search,input,textarea,select,[contenteditable=true]'))return;
+      const t=event.touches[0];
+      gesture={id:t.identifier,x:t.clientX,y:t.clientY,axis:null,cat:categoryKey,group:groupIndex};
+    },{passive:true});
+    menu.addEventListener('touchmove',event=>{
+      if(!gesture)return;
+      if(!enabled()||event.touches.length!==1){gesture=null;return;}
+      const t=event.touches[0];
+      if(t.identifier!==gesture.id){gesture=null;return;}
+      const dx=Math.abs(t.clientX-gesture.x), dy=Math.abs(t.clientY-gesture.y);
+      if(!gesture.axis&&Math.max(dx,dy)>=12){
+        if(dx>dy*1.35)gesture.axis='horizontal';
+        else if(dy>=dx)gesture.axis='vertical';
+      }
+      if(gesture.axis==='horizontal'&&event.cancelable)event.preventDefault();
+    },{passive:false});
+    menu.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
+    menu.addEventListener('touchend',event=>{
+      const g=gesture;
+      gesture=null;
+      if(g?.axis!=='horizontal'||!enabled()||g.cat!==categoryKey||g.group!==groupIndex||event.touches.length)return;
+      const t=Array.from(event.changedTouches).find(x=>x.identifier===g.id);
+      if(!t)return;
+      const dx=t.clientX-g.x, dy=t.clientY-g.y;
+      const threshold=Math.max(46,Math.min(72,menu.clientWidth*.14));
+      if(Math.abs(dx)<threshold||Math.abs(dx)<Math.abs(dy)*1.4)return;
+      blockTouchClick=true;
+      if(event.cancelable)event.preventDefault();
+      const chips=Array.from($('categories').querySelectorAll('button[data-category]'));
+      const current=chips.findIndex(b=>b.dataset.category===categoryKey);
+      const next=current>=0?chips[current+(dx<0?1:-1)]:null;
+      if(!next)return;
+      next.click();
+      scrollPage();
+    },{passive:false});
+    menu.addEventListener('click',event=>{
+      if(blockTouchClick&&(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents)){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        blockTouchClick=false;
+      }
+    },true);
+  }
+  setupMenuSwipe();
+  $('search').addEventListener('input',e=>{""", 1),
     (r"""$('dish-add').disabled=!option||!line&&currentDish.item.available===false;""", r"""$('dish-add').disabled=!option||(!line||currentDish.adding)&&currentDish.item.available===false||currentDish.adding&&!!line&&line.quantity>=99;""", 1),
     (r"""$('dish-add').textContent=line?'Готово':option?""", r"""$('dish-add').textContent=line&&!currentDish.adding?'Готово':option?""", 1),
     (r"""if(cart.has(selectedDishKey())) { closeDish(); return; }""", r"""if(!currentDish.adding&&cart.has(selectedDishKey())) { closeDish(); return; }""", 1),
