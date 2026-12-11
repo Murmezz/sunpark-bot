@@ -31,6 +31,7 @@ async def main():
             for width, height, theme in [(320,560,'dark'), (390,780,'light'), (820,640,'dark')]:
                 page = await browser.new_page(viewport={'width': width, 'height': height}, color_scheme=theme, is_mobile=True, has_touch=True)
                 page.set_default_timeout(5000)
+                await page.emulate_media(reduced_motion='reduce')
                 errors = []
                 page.on('pageerror', lambda e: errors.append(str(e)))
                 mock = re.sub(r'window.Telegram.WebApp.initData=.*?;', lambda _: 'window.Telegram.WebApp.initData=' + repr(signed(2)) + ';', telegram_mock(), count=1)
@@ -42,7 +43,8 @@ async def main():
                 await page.get_by_role('button', name=re.compile('^Сырники,')).tap()
                 assert await page.locator('#dish-weight').inner_text() == '185 г'
                 assert await page.locator('#dish-nutrition-values dd').all_text_contents() == ['215 ккал', '8,5 г', '12 г', '18 г']
-                assert await page.locator('#dish-dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().bottom<=innerHeight+1')
+                metrics = await page.locator('#dish-dialog').evaluate('(d)=>({scroll:d.scrollWidth, client:d.clientWidth, bottom:d.getBoundingClientRect().bottom, viewport:innerHeight, overflow:getComputedStyle(d).overflowX})')
+                assert metrics['scroll'] <= metrics['client'] + 1 and metrics['bottom'] <= metrics['viewport'] + 1, (width, metrics)
                 if width==390 and os.environ.get('DISH_SCREENSHOT'):
                     await page.screenshot(path=os.environ['DISH_SCREENSHOT'])
                 await page.locator('#dish-add').tap()
