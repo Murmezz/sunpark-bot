@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 from app_workflows import WorkflowError, object_json
 from events import MSK, russian_phone
+from menu_toppings import resolve_topped_option, set_menu_toppings
 from menu_preview import preview_catalog
 
 ORDER_KEYS = ('id', 'user_id', 'kind', 'service', 'slot_id', 'resource_id', 'starts_at', 'ends_at', 'units', 'guests', 'name', 'phone', 'amount', 'currency', 'status', 'hold_until', 'created_at', 'updated_at', 'data', 'addons', 'invoice_url')
@@ -296,13 +297,13 @@ class BookingsMixin:
             lines = v.get('items')
             if not isinstance(lines, list) or not 1 <= len(lines) <= 300:
                 raise WorkflowError('Добавьте блюда в предзаказ.')
-            products = {item['id']: item for category in preview_catalog(menu, sections)['categories'] for item in category['items']}
+            products = {item['id']: item for category in set_menu_toppings(preview_catalog(menu, sections))['categories'] for item in category['items']}
             snapshot, seen = [], set()
             for line in lines:
                 if not isinstance(line, dict):
                     raise WorkflowError('Проверьте состав предзаказа.')
                 item = products.get(str(line.get('itemId')))
-                option = next((o for o in item['options'] if str(o['id']) == str(line.get('optionId'))), None) if item else None
+                option = resolve_topped_option(item, line.get('optionId'))
                 if not option or type(option.get('amount')) is not int or option['amount'] <= 0:
                     raise WorkflowError('Цена или вариант блюда изменились. Проверьте корзину.', 409)
                 key = (item['id'], str(option['id']))

@@ -4,6 +4,7 @@ import hashlib
 import re
 
 from dish_preview_assets import DISH_CSS, dish_preview_assets
+from dish_topping_assets import TOPPING_CSS, topping_preview_assets
 
 from mini_app_assets import (
     APP_CSS, APP_HTML, APP_ICONS, APP_JS, APP_LEGACY_FONT_CSS_LENGTH,
@@ -24,7 +25,7 @@ STYLE_PATH = '/app-claude/style.css'
 LEAF_PATH = '/app-claude/leaf.webp'
 SHARED_SCRIPT_PATH = '/app/app.js'
 SCRIPT_PATH = '/app-claude/dish-app.js'
-DISH_HTML, CLAUDE_SCRIPT = dish_preview_assets(APP_HTML, APP_JS)
+DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
 VERSIONED_ASSETS = {
     FONT_PATH: asset_version(CLAUDE_FONT),
     LOGO_PATH: asset_version(APP_ICONS['brand-wordmark']),
@@ -37,7 +38,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',

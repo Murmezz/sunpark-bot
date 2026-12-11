@@ -10,6 +10,7 @@ import uuid
 from urllib.parse import parse_qsl, urlparse
 
 from dish_details import add_dish_details
+from menu_toppings import set_menu_toppings
 from menu_preview import preview_catalog, read_preview_body
 from mini_app_auth import authenticate_app
 from mini_app_photos import PHOTO_FILES
@@ -359,6 +360,7 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
     async def app_catalog(self, menu, sections, ready):
         data = preview_catalog(menu, sections)
         add_dish_details(data)
+        set_menu_toppings(data)
         if ready:
             stopped = await self.db_all('SELECT item_id FROM miniapp_v2_menu_status WHERE available=0')
             stopped_ids = {str(row.item_id) for row in stopped.results}
