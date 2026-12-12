@@ -34,7 +34,7 @@ async def main():
                 await main.wait_for()
                 await main.scroll_into_view_if_needed()
                 await page.wait_for_function("()=>document.querySelector('#home-events canvas')?.hidden===false")
-                assert await main.locator('canvas').evaluate("e=>e.width===800 && e.height===1132 && getComputedStyle(e).objectFit==='contain'")
+                assert await main.locator('canvas').evaluate("e=>e.width===800 && e.height===1132 && getComputedStyle(e).objectFit==='cover' && Math.abs(e.clientWidth/e.clientHeight-10/9)<0.02")
                 assert await main.evaluate("""e=>{
                     const r=e.getBoundingClientRect(), grid=document.querySelector('#home-services');
                     const serviceCards=[...grid.querySelectorAll('[data-service]')];
@@ -44,7 +44,7 @@ async def main():
                         && r.height>=170 && r.width>=shell.width-40;
                 }""")
                 if width==320:
-                    await page.screenshot(path='/tmp/sunpark-logo-home.png')
+                    await page.screenshot(path='/tmp/sunpark-edges-home.png')
                 await main.tap()
                 panel=page.get_by_role('dialog', name='Мероприятия')
                 assert await panel.get_by_role('heading', name='Новый год «A la Russ»').is_visible()
@@ -63,6 +63,7 @@ async def main():
                 assert await prev.is_disabled()
                 assert await stage.evaluate("e=>e.scrollWidth===e.clientWidth")
                 # A trusted Chromium touch gesture, not a synthetic click.
+                await page.wait_for_function("()=>document.querySelector('.event-poster-page')?.getAttribute('aria-busy')==='false'")
                 await stage.scroll_into_view_if_needed()
                 rect=await stage.bounding_box()
                 cdp=await page.context.new_cdp_session(page)
@@ -80,8 +81,14 @@ async def main():
                     await page.wait_for_function(
                         "h=>{const s=document.querySelector('.event-poster-page');return s.getAttribute('aria-busy')==='false'&&s.firstElementChild.height===h}",arg=height)
                     assert await canvas.evaluate("e=>e.width===800 && e.getContext('2d').getImageData(400,0,1,1).data[3]===255")
+                    assert await stage.evaluate("""s=>{
+                        const r=s.getBoundingClientRect(), c=s.firstElementChild, img=c.getBoundingClientRect();
+                        return getComputedStyle(s).backgroundColor==='rgba(0, 0, 0, 0)'
+                          && Math.abs(img.height-r.height)<1
+                          && Math.abs(img.width/img.height-c.width/c.height)<0.012;
+                    }""")
                     if i==4 and width==320:
-                        await page.screenshot(path='/tmp/sunpark-pages/menu.png')
+                        await page.screenshot(path='/tmp/sunpark-edges-menu.png')
                     if i<6:
                         await next_page.tap()
                 assert await next_page.is_disabled()
