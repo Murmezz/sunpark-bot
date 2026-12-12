@@ -74,6 +74,8 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
             "e=>e.scrollHeight > e.clientHeight && e.clientHeight < 48")
         assert await rows.first.locator(".unread-count").inner_text() == "12"
     await page.screenshot(path=f"/tmp/sp-chat-{width}-list.png")
+    assert await rows.first.locator('strong').first.inner_text() == 'Бронирование'
+    assert '10 декабря' in await rows.first.locator('.request-meta').inner_text()
     await rows.first.tap()
     log = page.locator("#chat-log")
     field = page.locator("#chat-input")
@@ -81,6 +83,9 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     state = page.locator("#chat-state")
     assert await state.inner_text() == "Менеджер ответил"
     assert await state.evaluate("e=>!e.closest('button,summary,[role=button]')")
+    assert await page.locator('.chat-heading .guest-chat-avatar').inner_text() == 'А'
+    assert await page.locator(".chat-heading").evaluate("e=>e.getBoundingClientRect().top>=56")
+    assert not await page.locator('#app-nav').is_visible()
     await state.tap()
     assert not await page.locator("#chat-details").evaluate("e=>e.open")
     assert await state.evaluate("e=>getComputedStyle(e).userSelect==='none'")
@@ -89,9 +94,12 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
 
     await page.wait_for_timeout(280)
     await page.screenshot(path=f"/tmp/sp-chat-{width}-thread.png")
+    await page.get_by_text("Детали заявки", exact=True).first.wait_for()
     await page.locator("#chat-summary").tap()
+    assert await page.locator("#chat-details").evaluate("e=>e.open")
     await field.focus()
-    assert await page.locator("#app-nav").is_visible()
+    assert not await page.locator("#chat-details").evaluate("e=>e.open")
+    assert not await page.locator("#app-nav").is_visible()
     await field.fill("Строка для проверки\n"*12)
     await page.set_viewport_size({"width":width,"height":330})
     await page.wait_for_timeout(200)
@@ -117,6 +125,7 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
         else:
             await page.locator("#chat-back").tap()
         await rows.first.wait_for()
+        assert await page.locator("#app-nav").is_visible()
 
     await composer_visible()
     assert await page.locator("#chat-details").is_hidden()
@@ -135,7 +144,7 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     await page.locator("#chat-attachment").wait_for(state="hidden")
 
     await page.set_viewport_size({"width":width,"height":740})
-    await page.locator("#app-nav").wait_for(state="visible")
+    await page.locator("#app-nav").wait_for(state="hidden")
     await field.evaluate("e=>e.blur()")
     await page.locator("#chat-summary").tap()
     await page.wait_for_timeout(120)
@@ -186,6 +195,8 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     await page.locator(".list-tabs").wait_for()
     await rows.first.tap()
     await page.get_by_role("button",name="Быстрый ответ").wait_for()
+    assert await page.locator("#app-nav").is_visible()
+    assert await page.locator(".guest-chat-avatar").count() == 0
     assert await page.get_by_role("button",name="Заметка").is_visible()
     await composer_visible()
     assert not errors, errors
