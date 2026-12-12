@@ -459,7 +459,12 @@ RESTAURANT_EVENT_CSS = """
 def restaurant_event_preview_assets(script):
     # This listing is informational, not a reservation or live payment flow.
     before = '  function renderHome() {\n    renderServiceLinks();renderHomeLocation();'
-    methods = r"""  function renderHomeEvent(){
+    methods = r"""  function previewServiceContact(service){
+    if(service?.id!=='hotel')return service;
+    return {...service,phone:'+79119262650',phone_label:'+7 (911) 926-26-50',
+      additional_phone:null,additional_phone_label:null};
+  }
+  function renderHomeEvent(){
     if($('home-events'))return;
     const main=button('','home-event-action',openRestaurantEvents);
     main.id='home-events';main.setAttribute('aria-haspopup','dialog');
@@ -494,11 +499,11 @@ def restaurant_event_preview_assets(script):
     });
     $('picker-dialog').scrollTop=0;
   }
-  // The source is one tall PDF. These visually checked boundaries preserve all of it,
-  // splitting the long menu at the space before the hot dishes, not through a line.
-  const eventPageBounds=[0,1132,2253,3389,4322,5675,6793];
+  // Keep the cover, program, ticket details, and both menu pages.
+  // The final hotel promotion in the source PDF is not shown in the viewer.
+  const eventPageBounds=[0,1132,2253,3389,4322,5675];
   const eventPageNames=['Обложка','Приглашение и программа','Дресс-код и билеты',
-    'Меню: салаты, закуски и выпечка','Меню: горячее, десерт и напитки','Отель и контакты'];
+    'Меню: салаты, закуски и выпечка','Меню: горячее, десерт и напитки'];
   const eventPanelCache=new Map();
   function loadEventPanel(url){
     if(!eventPanelCache.has(url)){
@@ -586,7 +591,18 @@ def restaurant_event_preview_assets(script):
     after = methods.replace('__SUNPARK_EVENT_POSTER__', json.dumps(pages)) + before + 'renderHomeEvent();'
     if script.count(before) != 1:
         raise ValueError('Home event patch anchor changed')
-    return script.replace(before, after, 1)
+    script = script.replace(before, after, 1)
+    contact_anchors = (
+        ('for(const service of catalog.services?.items||[]){const block=',
+         'for(const service of (catalog.services?.items||[]).map(previewServiceContact)){const block='),
+        ('const service=catalog.services?.items.find(s=>s.id===id);if(!service)return;',
+         'const service=previewServiceContact(catalog.services?.items.find(s=>s.id===id));if(!service)return;'),
+    )
+    for original, replacement in contact_anchors:
+        if script.count(original) != 1:
+            raise ValueError('Hotel contact patch anchor changed')
+        script = script.replace(original, replacement, 1)
+    return script
 
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'

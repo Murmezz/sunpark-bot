@@ -72,12 +72,12 @@ async def main():
                 await cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
                 await cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x-105,'y':y}]})
                 await cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-                await poster.get_by_text('2 / 6', exact=True).wait_for()
+                await poster.get_by_text('2 / 5', exact=True).wait_for()
                 await stage.focus()
                 await page.keyboard.press("ArrowLeft")
-                await poster.get_by_text("1 / 6", exact=True).wait_for()
-                for i,height in enumerate([1132,1121,1136,933,1353,1118],1):
-                    await poster.get_by_text(f'{i} / 6',exact=True).wait_for()
+                await poster.get_by_text("1 / 5", exact=True).wait_for()
+                for i,height in enumerate([1132,1121,1136,933,1353],1):
+                    await poster.get_by_text(f'{i} / 5',exact=True).wait_for()
                     await page.wait_for_function(
                         "h=>{const s=document.querySelector('.event-poster-page');return s.getAttribute('aria-busy')==='false'&&s.firstElementChild.height===h}",arg=height)
                     assert await canvas.evaluate("e=>e.width===800 && e.getContext('2d').getImageData(400,0,1,1).data[3]===255")
@@ -89,14 +89,17 @@ async def main():
                     }""")
                     if i==4 and width==320:
                         await page.screenshot(path='/tmp/sunpark-edges-menu.png')
-                    if i<6:
+                    if i<5:
                         await next_page.tap()
                 assert await next_page.is_disabled()
+                assert await canvas.get_attribute('aria-label')=='Меню: горячее, десерт и напитки'
                 await stage.focus()
+                await page.keyboard.press('ArrowRight')
+                await poster.get_by_text('5 / 5', exact=True).wait_for()
                 await page.keyboard.press('ArrowLeft')
-                await poster.get_by_text('5 / 6',exact=True).wait_for()
+                await poster.get_by_text('4 / 5',exact=True).wait_for()
                 await prev.tap()
-                await poster.get_by_text("4 / 6", exact=True).wait_for()
+                await poster.get_by_text("3 / 5", exact=True).wait_for()
                 assert not downloads
                 assert len(page.context.pages)==1 and await page.evaluate('window.__links.length===0')
                 await poster.get_by_role('button',name='К мероприятию').tap()
@@ -107,6 +110,14 @@ async def main():
                 await page.locator('#home-services [data-service=restaurant]').tap()
                 assert await page.locator('#restaurant-menu').is_visible()
                 assert not await page.locator('#restaurant-events').count()
+                await page.get_by_role('button',name='На главную',exact=True).tap()
+                await page.locator('#home-services [data-service=hotel]').tap()
+                hotel=page.locator('#service-view')
+                await hotel.get_by_role('heading',name='Отель',exact=True).wait_for()
+                call=hotel.locator('a[href^="tel:"]')
+                assert await call.count()==1
+                assert await call.get_attribute('href')=='tel:+79119262650'
+                assert await call.inner_text()=='+7 (911) 926-26-50'
                 assert not errors, errors
                 await page.close()
             await browser.close()
