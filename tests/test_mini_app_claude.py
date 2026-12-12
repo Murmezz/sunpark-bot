@@ -1,4 +1,5 @@
 """The visual experiment shares the app's assets, API and security policy."""
+import base64
 import sys
 import unittest
 from types import SimpleNamespace as NS
@@ -6,6 +7,7 @@ from unittest.mock import patch
 
 from test_mini_app import AppHarness, app_request
 from test_menu_preview import FakeResponse
+from event_poster_assets import EVENT_POSTER_FILES
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_ICONS
 from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, FONT_PATH, CLAUDE_LEAF, CLAUDE_STYLE, CLAUDE_SCRIPT, SCRIPT_PATH, VERSIONED_ASSETS
 
@@ -50,11 +52,16 @@ class ClaudeVariantTests(unittest.IsolatedAsyncioTestCase):
     async def test_versioned_assets_can_be_reused_on_the_next_launch(self):
         bodies = {FONT_PATH: CLAUDE_FONT, '/app-claude/style.css': CLAUDE_STYLE, SCRIPT_PATH: CLAUDE_SCRIPT,
                   '/app-claude/leaf.webp': CLAUDE_LEAF, '/app/icons/brand-wordmark.svg': APP_ICONS['brand-wordmark']}
+        bodies.update({path:base64.b64decode(record[3]) for path,record in EVENT_POSTER_FILES.items()})
         for path, version in VERSIONED_ASSETS.items():
             url = f'{path}?v={version}'
-            self.assertIn(url, CLAUDE_STYLE if path == FONT_PATH else CLAUDE_HTML)
+            source = CLAUDE_STYLE if path == FONT_PATH else CLAUDE_SCRIPT if path.startswith('/app-claude/event-') else CLAUDE_HTML
+            self.assertIn(url, source)
             response = await self.request(url)
             self.assertEqual((response.status, response.body), (200, bodies[path]))
+            if path in EVENT_POSTER_FILES:
+                self.assertEqual(response.headers['content-type'], 'image/webp')
+                self.assertNotIn('content-disposition', response.headers)
             self.assertEqual(response.headers['cache-control'], 'public, max-age=31536000, immutable')
             self.assertEqual((await self.request(f'{path}?v=old')).headers['cache-control'], 'no-store')
         self.assertEqual((await self.request('/app-claude')).headers['cache-control'], 'no-store')

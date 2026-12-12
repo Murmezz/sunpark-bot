@@ -1,8 +1,10 @@
 """Opt-in SunPark interface refresh; the primary app keeps its existing style."""
 import base64
 import hashlib
+import json
 import re
 
+from event_poster_assets import EVENT_POSTER_FILES
 from dish_preview_assets import DISH_CSS, dish_preview_assets
 from dish_topping_assets import TOPPING_CSS, topping_preview_assets
 
@@ -410,13 +412,47 @@ RESTAURANT_EVENT_CSS = """
 .restaurant-event-card .restaurant-event-contact {
   display: flex; align-items: center; min-height: 44px; margin: 0;
 }
+.home-event-action.primary-button {
+  display:grid; grid-template-columns:26px minmax(0,1fr) 22px; align-items:center;
+  gap:12px; width:100%; min-height:66px; padding:10px 15px; margin:0 0 16px;
+  position:relative; text-align:left; isolation:isolate;
+}
+.home-event-action .icon { width:24px; height:24px; }
+.home-event-action > span:nth-child(2) { min-width:0; display:grid; gap:2px; }
+.home-event-action strong { font-size:17px; line-height:1.2; }
+.home-event-action small { font-size:13px; font-weight:550; line-height:1.3; }
+.complex-intro:has(+.home-event-action) { margin-bottom:12px; }
+
+#picker-dialog:has(.event-poster-view) { width:min(100%,630px); }
+.event-poster-view { display:grid; gap:8px; margin-top:8px; }
+.event-poster-controls { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.event-poster-controls .secondary-button { margin:0; min-height:44px; padding:8px; font-size:14px; }
+.event-poster-scroll {
+  overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y; scrollbar-width:thin;
+  max-height:clamp(120px,calc(var(--viewport-height) - var(--safe-top) - var(--safe-bottom) - 164px),75dvh);
+  border-radius:12px; background:#e9dfd4;
+}
+.event-poster-strip { width:100%; }
+.event-poster-scroll.is-zoomed .event-poster-strip { width:clamp(580px,170%,800px); }
+.event-poster-strip img { display:block; width:100%; height:auto; margin:0; }
+.event-poster-view .event-poster-note { margin:0; color:var(--muted); font-size:12px; }
 """
 
 
 def restaurant_event_preview_assets(script):
     # This listing is informational, not a reservation or live payment flow.
-    before = '    actions.append(requests);root.append(actions);'
-    after = r"""    const events=button('','restaurant-request',()=>openPicker('Мероприятия',panel=>{
+    before = '  function renderHome() {\n    renderServiceLinks();renderHomeLocation();'
+    methods = r"""  function renderHomeEvent(){
+    if($('home-events'))return;
+    const main=button('','primary-button home-event-action',openRestaurantEvents);
+    main.id='home-events';main.setAttribute('aria-haspopup','dialog');main.setAttribute('aria-label','Мероприятия');
+    const text=node('span');text.append(node('strong','','Мероприятия'),
+      node('small','','31 декабря · Новый год A la Russ'));
+    main.append(icon('calendar-blank'),text,icon('caret-right'));
+    $('home-services').closest('.home-services').before(main);
+  }
+  function openRestaurantEvents(){
+    openPicker('Мероприятия',panel=>{
       const card=node('article','restaurant-event-card');
       card.setAttribute('aria-labelledby','sunpark-new-year-title');
       const heading=node('h3','','Новый год «A la Russ»');
@@ -430,24 +466,46 @@ def restaurant_event_preview_assets(script):
         row.append(node('dt','',label),node('dd','',serviceMoney(amount)));
         tickets.append(row);
       }
-      const pdf='https://sunparkgb.github.io/New-Year-/New2027%20%282%29.pdf';
-      const link=serviceLink('Афиша и меню (PDF)',pdf,'primary-button restaurant-event-pdf');
-      link.target='_blank';link.rel='noopener noreferrer';
-      link.addEventListener('click',event=>{
-        if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||typeof tg?.openLink!=='function')return;
-        try{tg.openLink(pdf);event.preventDefault();}catch(_){}
-      });
+      const show=button('Смотреть афишу и меню','primary-button restaurant-event-pdf',openEventPoster);
       const contact=serviceLink('Подробности: +7 911 714-40-12','tel:+79117144012','location-link restaurant-event-contact');
-      card.append(tickets,link,contact);
+      card.append(tickets,show,contact);
       panel.append(card);
-    }));
-    events.id='restaurant-events';
-    events.setAttribute('aria-haspopup','dialog');
-    events.append(icon('calendar-blank'),node('span','','Мероприятия'));
-    requests.append(events);
-    actions.append(requests);root.append(actions);"""
+    });
+    $('picker-dialog').scrollTop=0;
+  }
+  function openEventPoster(){
+    openPicker('Афиша и меню',panel=>{
+      const view=node('div','event-poster-view');
+      const actions=node('div','event-poster-controls');
+      const scroll=node('div','event-poster-scroll');scroll.tabIndex=0;
+      scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Афиша и меню, прокрутка');
+      const strip=node('div','event-poster-strip');
+      for(const [i,[url,width,height]] of __SUNPARK_EVENT_POSTER__.entries()){
+        const img=node('img');img.alt=i===0?'Афиша «Новый год A la Russ»':`Афиша и меню, часть ${i+1}`;
+        img.width=width;img.height=height;img.decoding='async';if(i>0)img.loading='lazy';
+        img.src=url;strip.append(img);
+      }
+      scroll.append(strip);
+      const zoom=button('Увеличить','secondary-button',()=>{
+        const fraction=scroll.scrollTop/Math.max(1,strip.offsetHeight);
+        const large=scroll.classList.toggle('is-zoomed');
+        zoom.setAttribute('aria-pressed',String(large));zoom.textContent=large?'Уместить':'Увеличить';
+        scroll.scrollTop=fraction*strip.offsetHeight;scroll.scrollLeft=0;
+      });
+      zoom.setAttribute('aria-pressed','false');
+      actions.append(button('К мероприятию','secondary-button',openRestaurantEvents),zoom);
+      view.append(actions,scroll,node('p','event-poster-note','Прокрутите афишу вниз, чтобы посмотреть меню.'));
+      panel.append(view);
+    });
+    $('picker-dialog').scrollTop=0;
+  }
+
+"""
+    pages = [[f'{url}?v={sha}', width, height]
+             for url, (width, height, sha, _encoded) in EVENT_POSTER_FILES.items()]
+    after = methods.replace('__SUNPARK_EVENT_POSTER__', json.dumps(pages)) + before + 'renderHomeEvent();'
     if script.count(before) != 1:
-        raise ValueError('Restaurant event patch anchor changed')
+        raise ValueError('Home event patch anchor changed')
     return script.replace(before, after, 1)
 
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
@@ -466,6 +524,7 @@ VERSIONED_ASSETS = {
     LOGO_PATH: asset_version(APP_ICONS['brand-wordmark']),
     LEAF_PATH: asset_version(CLAUDE_LEAF),
     SCRIPT_PATH: asset_version(CLAUDE_SCRIPT),
+    **{url: value[2] for url, value in EVENT_POSTER_FILES.items()},
 }
 
 

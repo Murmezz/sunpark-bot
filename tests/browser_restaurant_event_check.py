@@ -1,4 +1,4 @@
-"""Verify the restaurant event listing in the guest development Mini App."""
+"""The home event banner opens every poster panel inside the guest development Mini App."""
 import asyncio
 import os
 import threading
@@ -11,8 +11,6 @@ from browser_chat_layout_check import sample_png
 from browser_services_check import telegram_mock
 from test_mini_app import AppHarness
 
-PDF_URL = 'https://sunparkgb.github.io/New-Year-/New2027%20%282%29.pdf'
-
 
 async def main():
     fixture.bot = AppHarness()
@@ -24,30 +22,58 @@ async def main():
             for width, theme in [(320, 'dark'), (390, 'light')]:
                 page = await browser.new_page(viewport={'width': width, 'height': 740}, color_scheme=theme, is_mobile=True, has_touch=True)
                 errors = []
+                downloads = []
+                page.on('download',lambda dl: downloads.append(dl))
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 await page.route('https://telegram.org/js/telegram-web-app.js', lambda r: r.fulfill(
-                    content_type='text/javascript', body=telegram_mock()))
+                    content_type='text/javascript', body=telegram_mock()+"\nsdk.safeAreaInset={top:24,bottom:16,left:0,right:0};sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};"))
                 await page.route('https://sunparkspb.ru/**', lambda r: r.fulfill(
                     content_type='image/png', body=sample_png()))
                 await page.goto(f'http://127.0.0.1:{server.server_port}/app-claude')
-                await page.locator('#home-services [data-service=restaurant]').tap()
-                await page.get_by_role('button', name='Мероприятия', exact=True).tap()
-                panel = page.get_by_role('dialog', name='Мероприятия')
+                main = page.get_by_role('button', name='Мероприятия', exact=True)
+                await main.wait_for()
+                assert await main.evaluate("""e=>{
+                    const r=e.getBoundingClientRect(), head=document.querySelector('#home-services-title').getBoundingClientRect();
+                    const shell=document.querySelector('#app-shell').getBoundingClientRect();
+                    return r.height>=64 && r.bottom<head.top && r.width>=shell.width-40;
+                }""")
+                if width==320:
+                    await page.screenshot(path='/tmp/sunpark-event-home.png')
+                await main.tap()
+                panel=page.get_by_role('dialog', name='Мероприятия')
                 assert await panel.get_by_role('heading', name='Новый год «A la Russ»').is_visible()
                 assert await panel.get_by_text('31 декабря · 22:00–04:00').is_visible()
-                assert [line.replace('\xa0', ' ').replace('\u202f', ' ') for line
-                        in await panel.locator('dd').all_text_contents()] == ['17 000 ₽', '9 000 ₽', '3 000 ₽']
-                assert await panel.get_by_role('link', name='Афиша и меню (PDF)').get_attribute('href') == PDF_URL
-                assert await panel.get_by_role('link', name='Подробности: +7 911 714-40-12').get_attribute('href') == 'tel:+79117144012'
+                assert [line.replace('\xa0',' ').replace('\u202f',' ') for line
+                        in await panel.locator('dd').all_text_contents()]==['17 000 ₽','9 000 ₽','3 000 ₽']
+                assert await panel.get_by_role('link', name='Подробности: +7 911 714-40-12').get_attribute('href')=='tel:+79117144012'
                 assert await panel.evaluate('e=>e.scrollWidth<=e.clientWidth')
-                await panel.get_by_role('link', name='Афиша и меню (PDF)').tap()
-                assert await page.evaluate('window.__links') == [PDF_URL]
-                await panel.get_by_role('button', name='Закрыть окно').tap()
-                assert not await panel.is_visible()
-                assert await page.locator('#restaurant-menu').is_visible()
-                await page.get_by_role('button', name='Мероприятия', exact=True).tap()
+                await panel.get_by_role('button', name='Смотреть афишу и меню').tap()
+                poster=page.get_by_role('dialog', name='Афиша и меню')
+                scroll=poster.get_by_role('region',name='Афиша и меню, прокрутка')
+                imgs=poster.locator('img')
+                assert await imgs.count()==5
+                for i in range(5):
+                    await imgs.nth(i).evaluate("e=>e.scrollIntoView({block:'center'})")
+                    await page.wait_for_function(
+                        "i=>{const el=document.querySelectorAll('.event-poster-strip img')[i];return el.complete&&el.naturalWidth===800&&new URL(el.src).origin===location.origin}",arg=i)
+                assert await scroll.evaluate("e=>e.scrollTop>0 && e.scrollHeight>e.clientHeight")
+                await poster.get_by_role('button',name='Увеличить').tap()
+                assert await scroll.evaluate('e=>e.scrollWidth>e.clientWidth')
+                await poster.get_by_role('button',name='Уместить').tap()
+                assert await scroll.evaluate('e=>e.scrollWidth===e.clientWidth')
+                await scroll.evaluate('e=>e.scrollTop=0')
+                if width==320:
+                    await page.screenshot(path='/tmp/sunpark-event-poster.png')
+                assert not downloads
+                assert len(page.context.pages)==1 and await page.evaluate('window.__links.length===0')
+                await poster.get_by_role('button',name='К мероприятию').tap()
+                await panel.wait_for()
                 await page.keyboard.press('Escape')
                 assert not await panel.is_visible()
+                assert await main.is_visible()
+                await page.locator('#home-services [data-service=restaurant]').tap()
+                assert await page.locator('#restaurant-menu').is_visible()
+                assert not await page.locator('#restaurant-events').count()
                 assert not errors, errors
                 await page.close()
             await browser.close()

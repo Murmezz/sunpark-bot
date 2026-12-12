@@ -15,7 +15,7 @@ from menu_preview import preview_catalog, read_preview_body
 from mini_app_auth import authenticate_app
 from mini_app_photos import PHOTO_FILES
 from mini_app_assets import APP_HTML, APP_CSS, APP_JS, APP_LOGO, APP_ICONS
-from mini_app_claude import BOOTSTRAP_HASH, CLAUDE_FONT, CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, CLAUDE_SCRIPT, SCRIPT_PATH, FONT_PATH, VERSIONED_ASSETS
+from mini_app_claude import BOOTSTRAP_HASH, EVENT_POSTER_FILES, CLAUDE_FONT, CLAUDE_HTML, CLAUDE_LEAF, CLAUDE_STYLE, CLAUDE_SCRIPT, SCRIPT_PATH, FONT_PATH, VERSIONED_ASSETS
 from app_workflows import AppWorkflowsMixin, WorkflowError
 from services import service_catalog
 from app_bookings import BookingsMixin
@@ -480,6 +480,8 @@ class MiniAppMixin(AppWorkflowsMixin, BookingsMixin):
                 name = path.rsplit("/", 1)[-1].removesuffix(".svg")
                 if name in APP_ICONS:
                     assets[path] = (APP_ICONS[name], "image/svg+xml; charset=utf-8")
+            if path in EVENT_POSTER_FILES:
+                assets[path] = (base64.b64decode(EVENT_POSTER_FILES[path][3]), 'image/webp')
             if path in PHOTO_FILES:
                 assets[path] = (base64.b64decode(PHOTO_FILES[path]), 'image/webp')
                 headers['cache-control'] = 'public, max-age=31536000, immutable'
