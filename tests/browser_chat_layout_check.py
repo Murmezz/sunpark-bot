@@ -1,5 +1,7 @@
 """Exercise the Telegram development chat against synthetic dialogue fixtures only."""
 import asyncio
+import struct
+import zlib
 import os
 import threading
 from http.server import ThreadingHTTPServer
@@ -9,6 +11,15 @@ from playwright.async_api import async_playwright
 import serve_mini_app as fixture
 from browser_services_check import telegram_mock
 from test_mini_app import AppHarness
+
+
+def sample_png():
+    def chunk(kind, data):
+        return struct.pack('>I', len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data))
+    width,height=160,98
+    rows=b''.join(b'\0'+bytes((40+y,95+y//2,120))*width for y in range(height))
+    return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))
+            +chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b''))
 
 
 async def test_chat(browser, origin, width, dark):
@@ -33,6 +44,8 @@ async def test_chat(browser, origin, width, dark):
                  "created_at": "2026-12-03T19:00:00Z"} for n in range(1, 21)]
     messages[-2]["attachment"] = {"kind": "pdf", "name": "Документ"*24+".pdf"}
     messages[-1]["text"] = "Последнее сообщение"
+    png=sample_png()
+    uploads=[]
     async def api(route):
         req = route.request.post_data_json
         if req.get("screen") == "tickets":
@@ -50,12 +63,23 @@ async def test_chat(browser, origin, width, dark):
                 return await route.fulfill(json={"ticket": {**reply,"number":18,"status":"closed","can_reply":False},"messages":messages})
             return await route.fulfill(json={"ticket": reply, "messages": messages})
         if req["operation"] == "upload":
+            uploads.append(req["name"])
+            if req["name"]=="Фото.png":
+                return await route.fulfill(json={"token":"photo-fixture", "name":"Фото.png","kind":"photo"})
             return await route.fulfill(json={"token":"fixture", "name":"Очень-длинное-название"*24+".pdf"})
         if req["operation"] == "chat_send":
-            messages.append({"id":len(messages)+1,"text":req["text"],"sender_role":"guest","created_at":"2026-12-03T19:00:00Z"})
+            item={"id":len(messages)+1,"text":req["text"],"sender_role":"guest","created_at":"2026-12-03T19:00:00Z"}
+            if req.get("upload")=="photo-fixture":
+                item["attachment"]={"kind":"photo","name":"Фото.png"}
+            messages.append(item)
             return await route.fulfill(json={})
         return await route.continue_()
     await page.route("**/api/app", api)
+    photo_fetches=[]
+    async def media(route):
+        photo_fetches.append(route.request.post_data_json["message_id"])
+        return await route.fulfill(content_type="image/png", body=png)
+    await page.route("**/api/app/media", media)
     mock = telegram_mock(native_back=dark) + """
 sdk.safeAreaInset={top:24,bottom:16,left:0,right:0};
 sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
@@ -168,6 +192,38 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
         await page.locator("#chat-send").tap()
     await log.get_by_text("Локальная отправка", exact=True).wait_for()
     assert await field.input_value() == ""
+    sent=log.locator(".chat-bubble.mine").last
+    assert await sent.locator("time small").get_attribute("aria-label") == "Отправлено"
+    assert await sent.evaluate("""b=>{
+        const text=b.querySelector('.message-text'), range=document.createRange();
+        range.selectNodeContents(text);
+        const t=range.getBoundingClientRect(), m=b.querySelector('time').getBoundingClientRect();
+        return m.left>=t.right && Math.abs(m.bottom-t.bottom)<6;
+    }""")
+    await page.locator("#chat-file").set_input_files({"name":"Фото.png","mimeType":"image/png","buffer":png})
+    await page.locator("#chat-attachment img").wait_for()
+    assert "Фото.png" not in uploads
+    await page.get_by_role("button", name="Убрать вложение").tap()
+    assert "Фото.png" not in uploads
+    await page.locator("#chat-file").set_input_files({"name":"Фото.png","mimeType":"image/png","buffer":png})
+    await field.fill("Столик у окна")
+    await page.locator("#chat-send").tap()
+    photo=log.locator(".chat-bubble.has-photo").last
+    await photo.locator("img").wait_for()
+    assert len(photo_fetches)==1 and uploads.count("Фото.png")==1
+    assert await photo.locator(".message-text").inner_text()=="Столик у окна"
+    assert await photo.evaluate("e=>e.querySelector('img').getBoundingClientRect().bottom<=e.querySelector('.message-text').getBoundingClientRect().top")
+    await photo.get_by_role("button",name="Открыть фото").tap()
+    await page.locator("#picker-dialog[open] .guest-chat-photo-view").wait_for()
+    await page.get_by_role("button",name="Закрыть окно").tap()
+    await page.locator("#chat-file").set_input_files({"name":"Фото.png","mimeType":"image/png","buffer":png})
+    await page.locator("#chat-send").tap()
+    photo=log.locator(".chat-bubble.has-photo").nth(1)
+    await photo.locator("img").wait_for()
+    assert not await photo.locator(".message-text").count()
+    assert await photo.evaluate("e=>e.querySelector('time').getBoundingClientRect().bottom<e.querySelector('img').getBoundingClientRect().bottom")
+    assert await log.locator(".has-document").first.evaluate("e=>e.querySelector('time').getBoundingClientRect().top>=e.querySelector('.attachment-button').getBoundingClientRect().bottom")
+    await page.screenshot(path=f"/tmp/sp-chat-{width}-photos.png")
 
     await back_to_list()
     await rows.nth(1).tap()

@@ -146,6 +146,159 @@ def guest_chat_preview_assets(script):
         script = script.replace(before, after, 1)
     return script
 
+TELEGRAM_CHAT_STYLE = """
+[data-chat-scope=guest] .chat-transcript .chat-bubble {
+  --msg-meta-width:43px; position:relative; min-width:0; margin-bottom:5px;
+  padding:6px 10px 7px; line-height:1.42; background:var(--soft);
+}
+[data-chat-scope=guest] .chat-transcript .chat-bubble.mine { --msg-meta-width:57px; background:var(--guest-own); }
+[data-chat-scope=guest] .chat-transcript .chat-bubble.is-continued { border-radius:17px; margin-bottom:2px; }
+[data-chat-scope=guest] .chat-transcript .chat-bubble:last-child { margin-bottom:0; }
+[data-chat-scope=guest] .chat-transcript .chat-bubble.has-meta:not(.has-document) .message-text::after {
+  content:''; display:inline-block; width:var(--msg-meta-width); height:1px;
+}
+[data-chat-scope=guest] .chat-transcript .message-time {
+  display:flex; align-items:center; gap:4px; position:absolute; right:9px; bottom:7px;
+  margin:0; font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.2;
+}
+[data-chat-scope=guest] .chat-transcript .message-time small {font-size:12px;color:var(--green);}
+[data-chat-scope=guest] .chat-transcript .chat-bubble.has-document.has-meta {padding-bottom:22px;}
+[data-chat-scope=guest] .chat-transcript .chat-bubble.has-photo {width:min(86%,276px); overflow:hidden; padding:0;}
+[data-chat-scope=guest] .chat-transcript .chat-bubble.has-photo .message-text {
+  display:block; padding:6px 10px 7px;
+}
+[data-chat-scope=guest] .chat-bubble.has-photo:not(.has-text) .message-time {
+  padding:4px 6px; border-radius:9px; color:#fff; background:#141414ca;
+}
+[data-chat-scope=guest] .chat-bubble.has-photo:not(.has-text) .message-time small {color:#dcf7c7;}
+[data-chat-scope=guest] .chat-photo-tile {
+  display:grid; place-items:center; width:100%; min-height:110px; color:var(--ink);
+  background:var(--surface-alt); text-align:center; font-size:13px; padding:0; border:0;
+}
+[data-chat-scope=guest] .chat-photo-tile[data-ready=true] { min-height:0; }
+[data-chat-scope=guest] .chat-photo-tile>img {
+  display:block; width:100%; max-height:260px; object-fit:contain; object-position:center;
+}
+[data-chat-scope=guest] .chat-photo-tile:focus-visible {outline-offset:-3px;}
+[data-chat-scope=guest] #chat-attachment.photo-draft {padding:5px 3px 5px 5px; gap:9px;}
+[data-chat-scope=guest] #chat-attachment.photo-draft img {
+  flex:none; width:49px; height:45px; border-radius:9px; object-fit:cover;
+}
+.guest-chat-photo-view {display:block;width:100%; max-height:65dvh;object-fit:contain; border-radius:12px;}
+"""
+
+def telegram_chat_assets(script):
+    patches = (
+        ("function chatPhoto(url) {", """let guestPhotoObserver;
+const guestPhotoRequests=new Map();
+async function requestGuestPhoto(item){
+  if(guestPhotoRequests.has(item.id))return guestPhotoRequests.get(item.id);
+  const request=loadMedia(item);guestPhotoRequests.set(item.id,request);
+  try{return await request;}finally{guestPhotoRequests.delete(item.id);}
+}
+function guestMediaTile(item){
+  const key=nativeChatKey;
+  const tile=button('Загружаем фото…','chat-photo-tile',async()=>{
+    if(tile.dataset.ready==='true'){
+      let source;
+      try{source=await requestGuestPhoto(item);}catch(error){if(tile.isConnected)toast(error.message);return;}
+      if(!tile.isConnected||key!==nativeChatKey||appView!=='chat')return;
+      openPicker('Фото',root=>{
+        const img=node('img','guest-chat-photo-view');img.alt='Фото в переписке';img.src=source;root.append(img);
+      });
+    }else if(tile.dataset.loading!=='true')renderPhoto();
+  });
+  async function renderPhoto(){
+    if(!tile.isConnected||key!==nativeChatKey||appView!=='chat')return;
+    tile.dataset.loading='true';
+    try{
+      const url=await requestGuestPhoto(item);
+      const img=node('img');img.alt='';img.src=url;await img.decode();
+      if(!tile.isConnected||key!==nativeChatKey||appView!=='chat')return;
+      const log=$('chat-log'), pinned=chatAtBottom(), prior=tile.getBoundingClientRect();
+      const above=prior.bottom<=log.getBoundingClientRect().top;
+      tile.replaceChildren(img);tile.dataset.ready='true';tile.setAttribute('aria-label','Открыть фото');
+      if(pinned)pinChatLog();
+      else if(above)log.scrollTop+=tile.getBoundingClientRect().height-prior.height;
+    }catch(error){
+      if(tile.isConnected&&key===nativeChatKey)tile.textContent='Не загрузилось. Повторить';
+    }finally{tile.dataset.loading='false';}
+  }
+  if('IntersectionObserver' in window){
+    if(!guestPhotoObserver)guestPhotoObserver=new IntersectionObserver(entries=>{
+      for(const entry of entries)if(entry.isIntersecting){
+        guestPhotoObserver.unobserve(entry.target);entry.target.startGuestPhoto();
+      }
+    },{root:$('chat-log'),rootMargin:'90px 0px'});
+    tile.startGuestPhoto=renderPhoto;guestPhotoObserver.observe(tile);
+  }else queueMicrotask(renderPhoto);
+  return tile;
+}
+function chatPhoto(url) {"""),
+        ("  nativeChatKey=key;chatMessages=new Map();", "  guestPhotoObserver?.disconnect();nativeChatKey=key;chatMessages=new Map();"),
+        ("clearLoading(log);log.replaceChildren();if(initial)", "clearLoading(log);guestPhotoObserver?.disconnect();log.replaceChildren();if(initial)"),
+        ("      let day='';for(const item of ordered)", "      let day='',previous=null;for(const item of ordered)"),
+        ("        if(item.text)bubble.append(node('span','message-text',item.text));\n        if(item.attachment){",
+         """        const isGuest=scope==='guest',hasPhoto=isGuest&&item.attachment?.kind==='photo';
+        if(isGuest){
+          if(previous&&previous.day===day&&previous.role===item.sender_role&&previous.sender===item.sender_id&&stamp-previous.time>=0&&stamp-previous.time<=300000)previous.bubble.classList.add('is-continued');
+          previous={day,role:item.sender_role,sender:item.sender_id,time:stamp,bubble};
+          bubble.classList.toggle('has-meta',!Number.isNaN(stamp.getTime()));
+          bubble.classList.toggle('has-photo',hasPhoto);bubble.classList.toggle('has-document',!!item.attachment&&!hasPhoto);bubble.classList.toggle('has-text',!!item.text);
+        }
+        if(hasPhoto)bubble.append(guestMediaTile(item));
+        if(item.text)bubble.append(node('span','message-text',item.text));
+        if(item.attachment&&!hasPhoto){"""),
+        ("time.dateTime=stamp.toISOString();bubble.append(time);",
+         """time.dateTime=stamp.toISOString();
+          if(isGuest&&mine){const sent=node('small','','✓');sent.setAttribute('aria-label','Отправлено');time.append(sent);}
+          bubble.append(time);"""),
+        ("    const response=await fetch('/api/app/media',", "    const mediaChat=nativeChatKey;const response=await fetch('/api/app/media',"),
+        ("    const url=URL.createObjectURL(await response.blob());mediaCache.set(message.id,url);",
+         """    const media=await response.blob();
+    if(mediaChat!==nativeChatKey||appView!=='chat')throw Error('Диалог закрыт.');
+    if(mediaCache.has(message.id))return mediaCache.get(message.id);
+    const url=URL.createObjectURL(media);mediaCache.set(message.id,url);"""),
+        ("    if(pendingUpload){const filename", """    $('chat-attachment').classList.toggle('photo-draft',chatScope==='guest'&&!!pendingUpload?.preview);
+    if(pendingUpload&&chatScope==='guest'&&pendingUpload.preview){
+      const thumb=node('img');thumb.alt='Фото перед отправкой';thumb.src=pendingUpload.preview;$('chat-attachment').append(thumb);
+    }
+    if(pendingUpload){const filename"""),
+        ("  // A tap on Send must not dismiss", """  async function uploadChatFile(file){
+    const data=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+      reader.onerror=reject;reader.readAsDataURL(file);
+    });
+    return api('upload',{name:file.name,data});
+  }
+  // A tap on Send must not dismiss"""),
+        ("    try {const result=await api('chat_send',{ticket:chatNumber,scope:chatScope,text,upload:pendingUpload?.token});",
+         """    try {
+      const draft=pendingUpload, ticket=chatNumber, scope=chatScope;
+      if(draft?.file&&!draft.token){
+        $('attach-button').disabled=true;
+        const uploaded=await uploadChatFile(draft.file);
+        if(nativeChatKey!==sendingKey||appView!=='chat'||pendingUpload!==draft)return;
+        draft.token=uploaded.token;
+      }
+      const result=await api('chat_send',{ticket,scope,text,upload:draft?.token});"""),
+        ("    catch(error){toast(error.message);}finally{busy=false;$('chat-send').disabled=false;$('chat-input').readOnly=false;}",
+         "    catch(error){toast(error.message);}finally{busy=false;$('chat-send').disabled=false;$('attach-button').disabled=false;$('chat-input').readOnly=false;}"),
+        ("    busy=true;$('attach-button').disabled=true;toast('Загружаем вложение…');",
+         """    if(busy){e.target.value='';return;}
+    if(chatScope==='guest'&&['image/jpeg','image/png'].includes(file.type)){
+      if(pendingUpload?.preview)URL.revokeObjectURL(pendingUpload.preview);
+      pendingUpload={file,name:file.name,preview:URL.createObjectURL(file)};e.target.value='';renderAttachment();return;
+    }
+    busy=true;$('attach-button').disabled=true;toast('Загружаем вложение…');"""),
+    )
+    for before, after in patches:
+        if script.count(before) != 1:
+            raise ValueError(f'Telegram chat patch anchor changed: {before[:80]}')
+        script = script.replace(before, after, 1)
+    return script
+
+
 
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'
@@ -157,7 +310,7 @@ LEAF_PATH = '/app-claude/leaf.webp'
 SHARED_SCRIPT_PATH = '/app/app.js'
 SCRIPT_PATH = '/app-claude/dish-app.js'
 DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
-CLAUDE_SCRIPT = guest_chat_preview_assets(CLAUDE_SCRIPT)
+CLAUDE_SCRIPT = telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT))
 VERSIONED_ASSETS = {
     FONT_PATH: asset_version(CLAUDE_FONT),
     LOGO_PATH: asset_version(APP_ICONS['brand-wordmark']),
@@ -170,7 +323,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',
