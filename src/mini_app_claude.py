@@ -719,6 +719,33 @@ SCRIPT_PATH = '/app-claude/dish-app.js'
 DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
 CLAUDE_SCRIPT = restaurant_event_preview_assets(telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT)))
 CLAUDE_SCRIPT = wave_catalog_preview(CLAUDE_SCRIPT)
+
+# The guest preview retains the local cart; it is not a preorder or payment flow.
+def guest_cart_only(html, script):
+    html_changes = (
+        ('Блюда оплачиваются при оформлении', 'Покажите список официанту, когда будете за столом.'),
+        ('После оплаты появится QR. При оформлении предзаказа стол не выбирается: его назначит официант при посадке.',
+         'Корзина ничего не отправляет в ресторан.'),
+        ('<button id="preorder-checkout" class="primary-button" type="button">Указать время прихода</button>', ''),
+    )
+    script_changes = (
+        ("$('preorder-checkout').hidden=!cart.size;$('preorder-checkout').disabled=!!total.unknown;", ''),
+        ("$('preorder-checkout').addEventListener('click',()=>{const v=cDraft('restaurant');v.items=[...cart.values()].map(line=>({...line}));v.guests=v.guests||2;openConcept('arrival',{service:'restaurant',returnToCart:true,cartScrollTop:pageScrollTop()},true,v);});", ''),
+        ("['preorder-checkout','cart-clear','cart-clear-confirm']", "['cart-clear','cart-clear-confirm']"),
+        ('Оформленные брони и оплаченные предзаказы появятся здесь.', 'Оформленные брони появятся здесь.'),
+    )
+    for before, after in html_changes:
+        if html.count(before) != 1:
+            raise ValueError(f'Cart HTML anchor changed: {before}')
+        html = html.replace(before, after, 1)
+    for before, after in script_changes:
+        if script.count(before) != 1:
+            raise ValueError(f'Cart script anchor changed: {before}')
+        script = script.replace(before, after, 1)
+    return html, script
+
+
+DISH_HTML, CLAUDE_SCRIPT = guest_cart_only(DISH_HTML, CLAUDE_SCRIPT)
 VERSIONED_ASSETS = {
     FONT_PATH: asset_version(CLAUDE_FONT),
     LOGO_PATH: asset_version(APP_ICONS['brand-wordmark']),

@@ -200,61 +200,13 @@ async def check_page(browser, origin, width, height):
         await page.get_by_role("button", name="Добавить: Брускетты с ростбифом", exact=True).tap()
         await edit_count(item_count, 2)
         await page.locator("#cart-launcher").tap()
-        checkout = page.locator("#preorder-checkout")
-        await checkout.click()
-        await page.locator("#concept-arrival").wait_for()
-        guests = page.get_by_role("button", name="Изменить: Количество гостей", exact=True)
-        plus = page.get_by_role("button", name="Увеличить: Гостей", exact=True)
-        minus = page.get_by_role("button", name="Уменьшить: Гостей", exact=True)
-        assert await guests.inner_text() == "1"
-        resting_color = await plus.evaluate("e=>getComputedStyle(e).backgroundColor")
-        await plus.scroll_into_view_if_needed()
-        box = await plus.bounding_box()
-        await page.mouse.move(box["x"]+box["width"]/2, box["y"]+box["height"]/2)
-        await page.mouse.down()
-        assert await plus.evaluate("e=>e.hasAttribute('data-quantity-pressed')")
-        await page.mouse.up()
-        assert await guests.inner_text() == "2"
-        assert not await plus.evaluate("e=>e.hasAttribute('data-quantity-pressed')")
-        await page.wait_for_timeout(170)
-        assert await plus.evaluate("e=>getComputedStyle(e).backgroundColor") == resting_color
-        await minus.tap()
-        assert await guests.inner_text() == "1"
-        assert not await minus.evaluate("e=>e.hasAttribute('data-quantity-pressed')")
-        await guests.tap()
-        field = page.locator("#quantity-editor-input")
-        assert await field.get_attribute("inputmode") == "numeric"
-        assert await field.evaluate("e=>e===document.activeElement && e.value==='1' && e.selectionStart===1 && e.selectionEnd===1")
-        await field.press("Backspace")
-        assert await field.input_value() == ""
-        assert await field.get_attribute("placeholder") == "0"
-        assert await field.evaluate("e=>getComputedStyle(e).caretColor==='rgba(0, 0, 0, 0)'")
-        await field.press("Enter")
-        assert await page.get_by_text("Введите число от 1 до 200.", exact=True).is_visible()
-        if os.environ.get("SUNPARK_QUANTITY_SCREENSHOT"):
-            await page.wait_for_timeout(280)
-            await page.screenshot(path=f"/tmp/sp-quantity-editor-{width}.png")
-        await field.fill("999")
-        await field.press("Enter")
-        assert await page.get_by_text("Введите число от 1 до 200.", exact=True).is_visible()
-        await field.fill("12")
-        await field.press("Enter")
-        await page.locator("#quantity-editor").wait_for(state="hidden")
-        assert await guests.inner_text() == "12"
-        if width == 390:
-            await page.locator("#tg-mock-back-btn").wait_for(state="visible")
-            await page.keyboard.press("Escape")  # the fixture dispatches the native back event
-        else:
-            await page.locator("#concept-back").click()
         await page.locator("#cart-view").wait_for(state="visible")
         assert await page.locator("#cart-total").inner_text() == "1\u00a0480 ₽"
-        await checkout.click()
-        await page.locator("#concept-name").fill("Тест")
-        await page.locator("#concept-phone").fill("+79000000000")
-        await page.get_by_role("button", name="Проверить предзаказ", exact=True).click()
-        await page.get_by_text("Оплата пока недоступна", exact=True).wait_for()
+        assert await page.get_by_text("Покажите список официанту, когда будете за столом.", exact=True).is_visible()
+        assert await page.get_by_text("Корзина ничего не отправляет в ресторан.", exact=True).is_visible()
+        assert await page.locator("#preorder-checkout,#concept-arrival").count() == 0
         assert not await page.get_by_role("button", name="Оплатить", exact=False).count()
-        assert quoted_guests == [12]
+        assert not quoted_guests
         assert not any(op == "booking_write" for op, _ in requests)
 
         # One of the two items was paid; the other was added later and must stay.
@@ -318,7 +270,7 @@ async def check_page(browser, origin, width, height):
         await edit_count(adults, 3)
         assert await adults.inner_text() == "3"
         assert not errors, errors
-        print(f"{width}×{height}: search, keyboard, item removal, guest count and checkout regressions OK")
+        print(f"{width}×{height}: search, keyboard, item removal and local cart without preorder OK")
     finally:
         await page.close()
 
