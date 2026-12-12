@@ -300,6 +300,94 @@ function chatPhoto(url) {"""),
 
 
 
+SPACING_STYLE = """
+/* One rhythm for the development app: 4px details, 8px groups, 12px cards, 16px sections. */
+:root {
+  --sp-detail:4px;
+  --sp-group:8px;
+  --sp-card:12px;
+  --sp-section:16px;
+  --sp-major:24px;
+  --page-gutter:16px;
+  --card-gap:var(--sp-card);
+}
+@media(min-width:600px){:root{--page-gutter:20px;}}
+body.chat-open #app-shell,
+body.chat-open:has(#chat-view[data-chat-scope=guest]:not([hidden])) #app-shell {
+  padding-inline:calc(var(--page-gutter) + var(--safe-left)) calc(var(--page-gutter) + var(--safe-right));
+}
+.app-nav { gap:var(--sp-group); }
+#app-nav button { gap:var(--sp-detail); }
+
+.complex-intro { margin-block:var(--sp-group) var(--sp-section); }
+#home-services-title { margin-block:0 var(--sp-card); }
+.direction-grid .service-card-copy { padding:var(--sp-card); gap:var(--sp-detail); }
+.home-location { margin-top:var(--sp-major); padding-top:var(--sp-section); }
+.service-view > .page-title { margin-block:var(--sp-group) var(--sp-group); }
+.service-view > .service-subtitle { margin-block:0 var(--sp-section); }
+.service-view :is(.service-gallery,.service-photos,.service-facts) { margin-block-end:var(--sp-section); }
+.service-view .service-actions { margin-block:var(--sp-section) var(--sp-major); }
+.service-view .service-season { margin-block:0 var(--sp-section); }
+.service-view .service-actions :is(.primary-button,.secondary-button) + :is(.primary-button,.secondary-button) { margin-top:var(--sp-group); }
+
+#menu-hub > .page-title { margin-block:var(--sp-group) var(--sp-section); }
+#menu-search.search, #groups.group-tabs { margin-block:var(--sp-card); }
+#categories.category-rail { row-gap:var(--sp-group); column-gap:var(--sp-group); padding-block:var(--sp-group); }
+.items .subsection { margin-block:var(--sp-group) 0; }
+.items .item-row { gap:var(--sp-group) var(--sp-card); padding:var(--sp-section); }
+.items .item-row .item-description { margin-top:var(--sp-detail); }
+#catalog-view.is-searching > #section-title { margin-block:var(--sp-section) var(--sp-card); }
+@media(max-width:360px) {
+  .items .item-row { padding:var(--sp-card); }
+}
+:is(.cart-summary, .cart-row) { padding-block:var(--sp-section); gap:var(--sp-card); }
+.cart-summary { padding-inline:var(--sp-section); margin-block:var(--sp-section); }
+.cart-actions, .concept-footer.refined-dock { row-gap:var(--sp-group); }
+.cart-actions > :is(.primary-button,.secondary-button) {margin-block:0;}
+
+#dish-dialog :is(.dish-options,.dish-extras,.dish-facts,.dish-price,.dish-footer,.dish-topping-edit) {
+  margin-block:var(--sp-card) 0;
+}
+#dish-dialog .dish-section { margin-bottom:var(--sp-detail); }
+#dish-dialog .dish-options legend { margin-bottom:var(--sp-group); }
+#dish-dialog :is(.dish-options>div,.dish-topping-options,.dish-nutrition-grid) { gap:var(--sp-group); }
+#dish-dialog .dish-topping-options { padding:0 var(--sp-group) var(--sp-group); }
+#dish-dialog .dish-facts { padding:var(--sp-card); }
+#dish-dialog .dish-serving:not([hidden]) + .dish-nutrition { margin-top:var(--sp-group); padding-top:var(--sp-group); }
+#dish-dialog #dish-description-divider { display:none; }
+#dish-dialog #dish-description-heading { margin-block:var(--sp-card) var(--sp-detail); }
+#dish-dialog .dish-description { margin-block:0; }
+#dish-dialog .dish-actions { margin-top:var(--sp-card); padding-top:var(--sp-group); }
+#dish-dialog .dish-quantity { margin-bottom:var(--sp-group); }
+#dish-dialog .dish-actions .secondary-button { margin-top:var(--sp-detail); }
+
+.native-view .native-title,.concept-view .concept-title { margin-block-end:var(--sp-section); }
+.native-view .native-subtitle,.concept-view .concept-subtitle { margin-block:calc(-1 * var(--sp-group)) var(--sp-section); }
+.native-view .step-label,.native-view .field-label { margin-bottom:var(--sp-group); }
+.native-view :is(.review-row,.field-row,.request-row,.event-row) { padding-block:var(--sp-section); }
+.native-view :is(.request-row-top,.request-last,.review-row) { column-gap:var(--sp-card); }
+.native-view .field-error:not(:empty) { margin-top:var(--sp-detail); }
+.native-view .native-footer { padding-top:var(--sp-group); margin-top:var(--sp-card); }
+.concept-section-title { margin-block:var(--sp-major) var(--sp-card); }
+.concept-order { padding:var(--sp-section); }
+.concept-order p { margin-block:var(--sp-card) var(--sp-detail); }
+.concept-summary > div { gap:var(--sp-card); padding-block:var(--sp-section); }
+.concept-empty { margin-block:var(--sp-major); padding:var(--sp-section); }
+
+.guest-chat-list .request-row { gap:var(--sp-detail); padding-block:var(--sp-section); }
+#chat-view[data-chat-scope=guest] .chat-log:has(.chat-transcript) { padding-block:var(--sp-group); }
+#chat-view[data-chat-scope=guest] .chat-transcript {
+  display:flex; flex-direction:column; gap:var(--sp-group);
+}
+#chat-view[data-chat-scope=guest] .chat-transcript > :is(.chat-bubble,.chat-date,.older-messages) { margin-block:0; }
+#chat-view[data-chat-scope=guest] .chat-transcript > .chat-date { align-self:center; padding:var(--sp-detail) var(--sp-card); }
+#chat-view[data-chat-scope=guest] .chat-transcript > .chat-bubble.is-continued { margin-bottom:calc(var(--sp-detail) - var(--sp-group)); }
+#chat-view[data-chat-scope=guest] .chat-form { padding-top:var(--sp-group); }
+#chat-view[data-chat-scope=guest] .chat-compose { gap:var(--sp-group); }
+#chat-view[data-chat-scope=guest] #chat-attachment { margin-bottom:var(--sp-group); }
+#chat-view[data-chat-scope=guest] #chat-attachment.photo-draft { gap:var(--sp-group); padding:var(--sp-detail); }
+"""
+
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'
 CLAUDE_FONT = base64.b64decode(APP_REDESIGN_FONT_B64)
@@ -323,7 +411,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',

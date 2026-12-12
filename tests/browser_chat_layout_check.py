@@ -56,7 +56,9 @@ async def test_chat(browser, origin, width, dark):
                 {**reply, "number": 20, "preview": "Короткая переписка"}], "page": 0, "more": False})
         if req["operation"] == "chat":
             if req["ticket"] == 20:
-                return await route.fulfill(json={"ticket": {**reply,"number":20,"request_type":"inquiry","details":{}},"messages":messages[-1:]})
+                return await route.fulfill(json={"ticket": {**reply,"number":20,"request_type":"inquiry","details":{}},"messages":[
+                    {"id":1,"sender_role":"manager","text":"Привет","created_at":"2026-11-10T05:56:00Z"},
+                    {"id":2,"sender_role":"guest","text":"Добрый день","created_at":"2026-12-04T10:40:00Z"}]})
             if req["ticket"] == 19:
                 return await route.fulfill(json={"ticket": {**reply,"number":19},"messages":[]})
             if req["ticket"] == 18:
@@ -240,6 +242,14 @@ sdk.contentSafeAreaInset={top:32,bottom:0,left:0,right:0};
     last = log.locator(".chat-bubble").last
     await last.wait_for()
     assert await page.locator("#chat-details").is_hidden()
+    assert await log.locator(".chat-date").count() == 2
+    gaps=await log.locator(".chat-transcript").evaluate("""e=>{
+        const elements=[...e.children].map(c=>c.getBoundingClientRect());
+        const border=document.getElementById('chat-form').getBoundingClientRect().top;
+        return [...elements.slice(1).map((c,i)=>c.top-elements[i].bottom),border-elements.at(-1).bottom];
+    }""")
+    assert all(abs(n-8)<1 for n in gaps),gaps
+    await page.screenshot(path=f"/tmp/sp-spacing-chat-{width}.png")
     assert await last.evaluate("""e=>{
         const log=e.closest('.chat-log').getBoundingClientRect();
         const b=e.getBoundingClientRect();
