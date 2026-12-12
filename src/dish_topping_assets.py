@@ -89,7 +89,7 @@ REPLACEMENTS = (
   for(const [term,...forms] of [
     ['пиво','пивас','пивасик','пивасика','пивасикам','пивко','пивка','пивком','пивчанский','пивчик','beer'],
     ['картофель','картошка','картошечка','картошки','картошку','картошечку','картошкой'],
-    ['курица','курочка','курочки','курочку','куриной','куриный','куриные','chicken'],
+    ['курица','курочка','курочки','курочку','куриной','куриный','куриные','кура','курой','chicken'],
     ['бургеры','бургерок','бургерчик','бургерчика','burger','burgers'],
     ['шашлык','шашлычок','шашлычка','шашлычки','шашлычку'],
     ['салат','салатик','салатика','салатики','salad'],['суп','супчик','супчика','супчиком','soup'],
@@ -103,8 +103,68 @@ REPLACEMENTS = (
     ['томаты','помидор','помидора','помидоры','помидорки','помидорчик'],
     ['завтраки','завтрак','позавтракать','breakfast'],['сладкое','десерт','десертик','десерты'],
     ['безалкогольный','безалкогольное','безалкогольные','безалк','безалка','безалко'],
+    // Search aliases only: do not replace the menu's displayed names or ingredients.
+    ['апероль','aperol'],['спритц','spritz','sprits'],['аперитиво','aperitivo'],
+    ['лимончелло','limoncello'],['сарти','sarti'],['лонг','long'],['айленд','island'],
+    ['маргарита','margarita','margaritas'],['тропическая','tropical'],['джулеп','julep'],
+    ['мятный','мята','mint'],['негрони','negroni'],['сауэр','sour'],['бэзил','basil'],
+    ['смэш','smash'],['дайкири','daiquiri'],['кловер','clover'],['клаб','club'],
+    ['френч','french'],['джин','gin'],['тоник','tonic'],['арбуз','watermelon'],
+    ['физз','fizz'],['фрозен','frozen'],['ром','rum'],['водка','vodka'],
+    ['виски','whisky','whiskey'],['бурбон','бурбона','бурбоны','bourbon','bourbons'],['текила','tequila'],['ликер','liqueur'],
+    ['коньяк','cognac'],['сидр','cider'],['шпатен','spaten'],['закапа','zacapa'],
+    ['имбирь','ginger'],['облепиха','seabuckthorn'],
+    ['малина','raspberry','raspberries'],['апельсин','orange'],['лимон','lemon'],
+    ['манго','mango'],['цитрусовый','citrus'],['молочный','milk','milky'],
+    ['вода','water'],['сок','juice'],['кола','cola','coke'],
+    ['фанта','fanta'],['спрайт','sprite'],['айс','ice','iced'],
+    ['эспрессо','espresso'],['американо','americano'],['какао','cocoa'],
+    ['глинтвейн','gluhwein','gluehwein'],['раф','raf'],
+    ['яйцо','яйца','яиц','egg','eggs'],['бенедикт','benedict'],['омлет','omelet','omelette'],
+    ['скрембл','scrambled','scramble'],['пашот','poached'],['блинчики','pancake','pancakes','crepe','crepes'],
+    ['овсяная','oatmeal','porridge'],['греча','гречка','buckwheat'],
+    ['чеснок','garlic'],['шакшука','shakshuka'],['сырники','syrnik','syrniki','sirniki'],
+    ['картофель','potato','potatoes'],['фри','fries'],['батат','sweetpotato'],
+    ['томаты','tomato','tomatoes'],['рыба','fish'],['форель','форели','trout'],
+    ['тунец','тунца','tuna'],['треска','трески','cod'],['дорадо','dorado'],
+    ['краб','краба','crab'],['креветки','prawn','prawns','shrimps'],
+    ['темпура','tempura'],['ростбиф','roastbeef'],['тар','тартар','tartare'],
+    ['брускетты','bruschetta'],['паштет','pate'],['печень','печени','liver'],
+    ['сельдь','herring'],['овощи','овощей','vegetable','vegetables'],
+    ['баклажаны','баклажанами','eggplant','aubergine'],['грибы','mushroom','mushrooms'],
+    ['говядина','говядиной','beef'],['телятина','телятиной','veal'],
+    ['свинина','свиной','pork'],['индейка','индейки','turkey'],
+    ['шашлык','shashlik','kebab','skewer','skewers'],['гриль','grill','grilled'],
+    ['наггетсы','nuggets'],['пельмени','dumpling','dumplings'],
+    ['макарошки','macaroni'],['сыр','сыра','сыром','cheese'],['паста','pasta'],
+    ['вок','wok'],['шаверма','shawarma','shaurma'],['карбонара','carbonara'],
+    ['бефстроганов','stroganoff'],['гаспачо','gazpacho'],['окрошка','okroshka'],
+    ['бульон','broth'],['хлеб','bread'],['пирог','pie'],['соус','sauce'],
+    ['тирамису','tiramisu'],['мильфей','millefeuille'],['сорбеты','sorbet'],
+    ['сладкое','dessert','desserts'],['закуски','appetizer','appetizers','starter','starters'],
+    ['безалкогольный','mocktail','mocktails','alcoholfree','nonalcoholic'],
   ]) for(const word of [term,...forms])menuAliases.set(word,term);
-  const menuSearchStop=new Set(['с','со','в','на','и','из','для','по','к','за']);
+  const menuLatinPhrases=[
+    ['long island iced tea','лонг айленд'],['new york sour','нью йорк сауэр'],
+    ['mint julep','мятный джулеп'],['sarti rosa','сарти'],['french fries','картофель фри'],
+    ['sweet potato','батат'],['mashed potatoes','картофель пюре'],
+    ['ice cream','мороженое'],['milk shake','молочный коктейль'],['milkshake','молочный коктейль'],
+    ['mulled wine','глинтвейн'],['flat white','флэт уайт'],['red bull','ред булл'],
+    ['sea buckthorn','облепиха'],['roast beef','ростбиф'],['tuna tartare','тунец тар'],
+    ['jack daniel s','джек дэниэлс'],['jack daniels','джек дэниэлс'],['jack daniel','джек дэниэлс'],
+    ['джек дениелс','джек дэниэлс'],['джек дэниелс','джек дэниэлс'],['monkey shoulder','манки шолдер'],
+    ['filet mignon','филе миньон'],['fillet mignon','филе миньон'],
+    ['non alcoholic','безалкогольный'],['alcohol free','безалкогольный'],
+    ['coca cola','кола'],['mille feuille','мильфей'],['black currant','смородина'],
+    ['blackcurrant','смородина'],
+  ].map(([name,value])=>[new RegExp('(^| )'+name+'(?= |$)','g'),value]);
+  const menuRussianLatin={
+    а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',
+    м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',
+    ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+  };
+  const menuLatinName=word=>word.replace(/[а-я]/g,letter=>menuRussianLatin[letter]);
+  const menuSearchStop=new Set(['с','со','в','на','и','из','для','по','к','за','with','and','of','the','a']);
   const menuSearchEnd=/(?:иями|ями|ами|ого|его|ому|ему|ыми|ими|ой|ей|ом|ем|ам|ям|ах|ях|ов|ев|ые|ие|ый|ий|ая|яя|ое|ее|ую|юю|а|я|ы|и|у|ю|е|о)$/u;
   function menuWordStem(word){
     if(word.length<=3||!/[а-я]$/u.test(word))return word;
@@ -127,7 +187,9 @@ REPLACEMENTS = (
     if(word===term)return 120;
     const mapped=menuAliases.get(word);
     if((alias||mapped)&&(alias||term)===(mapped||word))return 100;
+    if((alias||mapped)&&menuWordStem(alias||term)===menuWordStem(mapped||word))return 96;
     if(term.length>=3&&word.length>=3&&stem===menuWordStem(word))return 94;
+    if(term.length>=4&&/^[a-z]+$/u.test(term)&&/^[а-я]+$/u.test(word)&&menuLatinName(word)===term)return 91;
     if(term.length>=2&&word.startsWith(term))return 84;
     if(term.length<4||word.length<4||term.length>40||word.length>40||/[0-9]/u.test(term+word))return 0;
     const maxDistance=term.length>=8&&word.length>=8&&term[0]===word[0]?2:1;
@@ -135,8 +197,15 @@ REPLACEMENTS = (
     const distance=menuEditDistance(term,word);
     return distance<=maxDistance?48-9*distance:0;
   }
+  function menuProductAliases(category,item){
+    const name=menuSearchWords(item.name).join(' ');
+    // Guests also look up this Tennessee whiskey under the bourbon shelf name.
+    return category.key==='strong'&&/\bjack daniels?\b|джек д[эе]ни[эе]лс/.test(name)?['бурбон']:[];
+  }
   function rankedMenuMatches(text) {
-    const words=[...new Set(menuSearchWords(text))];
+    let normalized=menuSearchWords(text).join(' ');
+    for(const [phrase,value] of menuLatinPhrases)normalized=normalized.replace(phrase,'$1'+value);
+    const words=[...new Set(menuSearchWords(normalized))];
     if(!words.length)return [];
     const meaningful=words.filter(word=>!menuSearchStop.has(word));
     const terms=meaningful.length?meaningful:words;
@@ -147,11 +216,9 @@ REPLACEMENTS = (
       for(const entry of menuSearchIndex){
         if(entry.cat.key==='cocktails'){main.push(entry);continue;}
         const name=menuSearchWords(entry.item.name);
-        const description=menuSearchWords(entry.item.description);
         const namedCocktail=name.some(word=>menuAliases.get(word)==='коктейли');
-        const seasonalCocktail=entry.cat.key==='halloween'&&description.some(word=>menuAliases.get(word)==='коктейли');
         const frozenMojito=entry.cat.key==='cold_drinks'&&name.includes('фрозен')&&name.includes('мохито');
-        if(namedCocktail||seasonalCocktail||frozenMojito)related.push(entry);
+        if(namedCocktail||frozenMojito)related.push(entry);
       }
       if(main.length||related.length)return [...main,...related];
     }
@@ -191,10 +258,21 @@ REPLACEMENTS = (
           [menuSearchWords(category.title+' '+(item.section||'')),65,28,5],
         ]});""", r"""        menuSearchIndex.push({item,cat:category,fields:[
           [menuSearchWords(item.name),27],
+          [menuProductAliases(category,item),23],
           [menuSearchWords((item.options||[]).map(option=>option.label||'').join(' ')),18],
           [menuSearchWords(item.description),13],
           [menuSearchWords(category.title+' '+(item.section||'')),5],
         ]});""", 1),
+    (r"""  function applyMenu(data) {
+    catalog.groups = data.groups;""", r"""  function applyMenu(data) {
+    const seasonal=/сезонн|halloween|х[эе]ллоуин/i;
+    const groups=data.groups.filter(group=>!seasonal.test(group.title));
+    const visible=new Set(groups.flatMap(group=>group.keys));
+    const categories=data.categories.filter(cat=>visible.has(cat.key)
+      && !['halloween','seasonal','season'].includes(cat.key)&&!seasonal.test(cat.title));
+    const keys=new Set(categories.map(cat=>cat.key));
+    data={...data,categories,groups:groups.map(group=>({...group,keys:group.keys.filter(key=>keys.has(key))})).filter(group=>group.keys.length)};
+    catalog.groups = data.groups;""", 1),
     (r"""function updateMenuQuantities() {""", r"""function updateMenuQuantities(target=$('items')) {""", 1),
     (r"""for(const row of $('items').querySelectorAll('.item-row[data-item-id]'))""", r"""for(const row of target.querySelectorAll('.item-row[data-item-id]'))""", 1),
     (r"""    $('status').textContent='';$('items').replaceChildren();let section='';""", r"""    $('status').textContent='';

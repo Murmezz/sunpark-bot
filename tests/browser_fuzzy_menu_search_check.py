@@ -1,4 +1,4 @@
-"""Global Russian/colloquial search through the real preview UI, with local menu data."""
+"""Global bilingual/colloquial search through the real preview UI, with local menu data."""
 import asyncio
 import json
 import os
@@ -24,10 +24,10 @@ async def main():
         ['Ведьмино болото · алкогольный + десерт', 'Алкогольный коктейль и десерт из Halloween-меню', '900 ₽'],
         ['Ведьмино болото · безалкогольный + десерт', 'Безалкогольный коктейль и десерт из Halloween-меню', '850 ₽'],
     ]}
-    keys = ('breakfast', 'kids', 'sides', 'beer', 'cocktails', 'cold_drinks', 'halloween')
+    keys = ('breakfast', 'kids', 'sides', 'beer', 'cocktails', 'cold_drinks', 'strong', 'hot_drinks', 'halloween')
     await fixture.bot.db_run("UPDATE config SET value=? WHERE key='menu'", json.dumps({
         'MENU': {k: default[k] for k in keys},
-        'MENU_SECTIONS': [('Кухня', list(keys[:3])), ('Бар', list(keys[3:6])), ('Сезонное', ['halloween'])],
+        'MENU_SECTIONS': [('Кухня', list(keys[:3])), ('Бар', list(keys[3:-1])), ('Сезонное', ['halloween'])],
     }, ensure_ascii=False))
     server = ThreadingHTTPServer(('127.0.0.1', 0), fixture.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -45,6 +45,7 @@ async def main():
             await page.goto(f'http://127.0.0.1:{server.server_port}/app-claude')
             await page.locator('#home-services [data-service=restaurant]').tap()
             await page.locator('#restaurant-menu').tap()
+            assert not await page.get_by_role('button',name='Сезонное',exact=True).count()
             field = page.locator('#search')
             if not await field.is_visible():
                 await page.locator('.menu-search-shortcut').tap()
@@ -62,11 +63,9 @@ async def main():
                 hits = await find(word)
                 assert 'Мохито' in hits and 'Лонг Айленд' in hits, (word, hits)
                 assert not any('Шпатен' in name for name in hits), (word, hits)
-                assert await page.locator('#items .subsection').all_text_contents() == ['Коктейли'], (word, hits)
+                assert await page.locator('#items .subsection').all_text_contents() == ['Крепкий алкоголь', 'Коктейли'], (word, hits)
             expected_bar = [row[0] for row in default['cocktails']['items']]
-            expected_others = ['Молочный коктейль', 'Фрозен мохито',
-                               'Ведьмино болото · алкогольный + десерт',
-                               'Ведьмино болото · безалкогольный + десерт']
+            expected_others = ['Молочный коктейль', 'Фрозен мохито']
             for word in ('коктейль', 'коктейля', 'коктейлей', 'коктейли', 'кокйтейли', 'коктель', 'cocktails'):
                 hits = await find(word)
                 assert hits == expected_bar + expected_others, (word, hits)
@@ -75,7 +74,21 @@ async def main():
             assert hits == ['Яйцо Бенедикт'], hits
             hits = await find('мохито')
             assert hits and hits[0] == 'Мохито', hits
-            assert not await find('кораблестроение')
+            aliases={
+                'aperol':'Апероль Спритц','Aperol Spritz':'Апероль Спритц',
+                'negroni':'Негрони','mojito':'Мохито','long island iced tea':'Лонг Айленд',
+                'flat white':'Флэт уайт','french fries':'Картофель фри','syrniki':'Сырники',
+                'eggs benedict with trout':'Яйцо Бенедикт',
+                'Jack Daniels':'Виски Джек Дэниэлс',"Jack Daniel's":'Виски Джек Дэниэлс',
+                'skrembl':'Омлет / яичница / скрембл / пашот',
+            }
+            for query,first in aliases.items():
+                hits=await find(query)
+                assert hits and hits[0]==first,(query,hits)
+            for query in ('бурбон','бурбона','bourbon'):
+                assert await find(query)==['Виски Джек Дэниэлс'],query
+            for query in ('ведьмино болото','хэллоуин','Halloween','кораблестроение'):
+                assert not await find(query),query
             assert not errors, errors
             await browser.close()
     finally:
