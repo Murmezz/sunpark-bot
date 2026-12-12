@@ -5,6 +5,7 @@ import json
 import re
 
 from event_poster_assets import EVENT_POSTER_FILES
+from restaurant_hall_assets import MAIN_HALL_PHOTOS, MAIN_HALL_VARIANTS
 from dish_preview_assets import DISH_CSS, dish_preview_assets
 from dish_topping_assets import TOPPING_CSS, topping_preview_assets
 
@@ -707,6 +708,25 @@ def wave_catalog_preview(script):
     return script
 
 
+def restaurant_hall_preview(script):
+    updates = (
+        ("    if(service?.id!=='hotel')return service;",
+         "    if(service?.id==='restaurant')return {...service,photos:" + json.dumps(MAIN_HALL_PHOTOS) + "};\n"
+         "    if(service?.id!=='hotel')return service;"),
+        ("[...(catalog.services?.items||[])].sort(",
+         "[...(catalog.services?.items||[])].map(previewServiceContact).sort("),
+        ("const servicePhotoVariants = {",
+         "const servicePhotoVariants = {" + json.dumps(MAIN_HALL_VARIANTS)[1:-1] + ","),
+        ("id==='hotel'?'Интерьер отеля':'SunPark · '+service.title",
+         "id==='hotel'?'Интерьер отеля':id==='restaurant'?'Основной зал SunPark':'SunPark · '+service.title"),
+    )
+    for before, after in updates:
+        if script.count(before) != 1:
+            raise ValueError(f'Hall gallery patch anchor changed: {before}')
+        script = script.replace(before, after, 1)
+    return script
+
+
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'
 CLAUDE_FONT = base64.b64decode(APP_REDESIGN_FONT_B64)
@@ -719,6 +739,18 @@ SCRIPT_PATH = '/app-claude/dish-app.js'
 DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
 CLAUDE_SCRIPT = restaurant_event_preview_assets(telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT)))
 CLAUDE_SCRIPT = wave_catalog_preview(CLAUDE_SCRIPT)
+CLAUDE_SCRIPT = restaurant_hall_preview(CLAUDE_SCRIPT)
+
+CART_DEMO_QR_CSS = """
+#picker-content .cart-demo-qr-frame {
+  width: min(100%, 256px); margin: var(--sp-section) auto var(--sp-card);
+  padding: 0; border-radius: var(--radius-control); overflow: hidden;
+}
+#picker-content .cart-demo-qr-note {
+  text-align: center; margin: 0 auto; max-width: 32ch; color: var(--muted);
+}
+"""
+
 
 # The guest preview retains the local cart; it is not a preorder or payment flow.
 def guest_cart_only(html, script):
@@ -726,12 +758,25 @@ def guest_cart_only(html, script):
         ('Блюда оплачиваются при оформлении', 'Покажите список официанту, когда будете за столом.'),
         ('После оплаты появится QR. При оформлении предзаказа стол не выбирается: его назначит официант при посадке.',
          'Корзина ничего не отправляет в ресторан.'),
-        ('<button id="preorder-checkout" class="primary-button" type="button">Указать время прихода</button>', ''),
+        ('<button id="preorder-checkout" class="primary-button" type="button">Указать время прихода</button>',
+         '<button id="cart-demo-qr" class="primary-button" type="button" aria-haspopup="dialog" hidden>Показать QR</button>'),
     )
     script_changes = (
-        ("$('preorder-checkout').hidden=!cart.size;$('preorder-checkout').disabled=!!total.unknown;", ''),
-        ("$('preorder-checkout').addEventListener('click',()=>{const v=cDraft('restaurant');v.items=[...cart.values()].map(line=>({...line}));v.guests=v.guests||2;openConcept('arrival',{service:'restaurant',returnToCart:true,cartScrollTop:pageScrollTop()},true,v);});", ''),
-        ("['preorder-checkout','cart-clear','cart-clear-confirm']", "['cart-clear','cart-clear-confirm']"),
+        ("$('preorder-checkout').hidden=!cart.size;$('preorder-checkout').disabled=!!total.unknown;", "$('cart-demo-qr').hidden=!cart.size;"),
+        ("$('preorder-checkout').addEventListener('click',()=>{const v=cDraft('restaurant');v.items=[...cart.values()].map(line=>({...line}));v.guests=v.guests||2;openConcept('arrival',{service:'restaurant',returnToCart:true,cartScrollTop:pageScrollTop()},true,v);});",
+         r"""$('cart-demo-qr').addEventListener('click',()=>{
+           if(!cartOpen||!cart.size)return;
+           openPicker('QR-код',panel=>{
+             const qr=window.qrcode(0,'M');
+             qr.addData('SUNPARK-DEMO-QR');qr.make();
+             const frame=node('div','concept-qr cart-demo-qr-frame'),image=node('img');
+             image.alt='Демонстрационный QR-код SunPark';
+             image.src=qr.createDataURL(8,32);
+             frame.append(image);
+             panel.append(frame,node('p','cart-demo-qr-note','Пример для просмотра. Не отправляет заказ в ресторан.'));
+           });
+         });"""),
+        ("['preorder-checkout','cart-clear','cart-clear-confirm']", "['cart-demo-qr','cart-clear','cart-clear-confirm']"),
         ('Оформленные брони и оплаченные предзаказы появятся здесь.', 'Оформленные брони появятся здесь.'),
     )
     for before, after in html_changes:
@@ -759,7 +804,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS + WAVE_CATALOG_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS + WAVE_CATALOG_CSS + CART_DEMO_QR_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',
