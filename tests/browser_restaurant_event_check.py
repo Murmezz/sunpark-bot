@@ -30,15 +30,20 @@ async def main():
                 await page.route('https://sunparkspb.ru/**', lambda r: r.fulfill(
                     content_type='image/png', body=sample_png()))
                 await page.goto(f'http://127.0.0.1:{server.server_port}/app-claude')
-                main = page.get_by_role('button', name='Мероприятия', exact=True)
+                main = page.get_by_role('button', name='Мероприятия: Новый год «A la Russ»', exact=True)
                 await main.wait_for()
+                await main.scroll_into_view_if_needed()
+                await page.wait_for_function("()=>document.querySelector('#home-events img')?.naturalWidth===620")
                 assert await main.evaluate("""e=>{
-                    const r=e.getBoundingClientRect(), head=document.querySelector('#home-services-title').getBoundingClientRect();
+                    const r=e.getBoundingClientRect(), grid=document.querySelector('#home-services');
+                    const serviceCards=[...grid.querySelectorAll('[data-service]')];
                     const shell=document.querySelector('#app-shell').getBoundingClientRect();
-                    return r.height>=64 && r.bottom<head.top && r.width>=shell.width-40;
+                    return serviceCards.length===4 && serviceCards.every(c=>c.getBoundingClientRect().bottom<=r.top)
+                        && e.previousElementSibling===grid.closest('.home-services')
+                        && r.height>=170 && r.width>=shell.width-40;
                 }""")
                 if width==320:
-                    await page.screenshot(path='/tmp/sunpark-event-home.png')
+                    await page.screenshot(path='/tmp/sunpark-logo-home.png')
                 await main.tap()
                 panel=page.get_by_role('dialog', name='Мероприятия')
                 assert await panel.get_by_role('heading', name='Новый год «A la Russ»').is_visible()
