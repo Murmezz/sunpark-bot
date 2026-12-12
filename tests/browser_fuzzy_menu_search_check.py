@@ -24,10 +24,19 @@ async def main():
         ['Ведьмино болото · алкогольный + десерт', 'Алкогольный коктейль и десерт из Halloween-меню', '900 ₽'],
         ['Ведьмино болото · безалкогольный + десерт', 'Безалкогольный коктейль и десерт из Halloween-меню', '850 ₽'],
     ]}
+    snapshot=os.environ.get('SUNPARK_MENU_FIXTURE')
+    if snapshot:
+        menu=json.loads(Path(snapshot).read_text())
+        default=menu['MENU']
+        sections=menu['MENU_SECTIONS']
+        default['halloween']={'title':'Хэллоуин','items':[
+            ['Ведьмино болото · алкогольный + десерт','Алкогольный коктейль','900 ₽']
+        ]}
     keys = ('breakfast', 'kids', 'sides', 'beer', 'cocktails', 'cold_drinks', 'strong', 'hot_drinks', 'halloween')
     await fixture.bot.db_run("UPDATE config SET value=? WHERE key='menu'", json.dumps({
-        'MENU': {k: default[k] for k in keys},
-        'MENU_SECTIONS': [('Кухня', list(keys[:3])), ('Бар', list(keys[3:-1])), ('Сезонное', ['halloween'])],
+        'MENU': default if snapshot else {k: default[k] for k in keys},
+        'MENU_SECTIONS': sections+[('Сезонное',['halloween'])] if snapshot else [
+            ('Кухня', list(keys[:3])), ('Бар', list(keys[3:-1])), ('Сезонное', ['halloween'])],
     }, ensure_ascii=False))
     server = ThreadingHTTPServer(('127.0.0.1', 0), fixture.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -63,7 +72,7 @@ async def main():
                 hits = await find(word)
                 assert 'Мохито' in hits and 'Лонг Айленд' in hits, (word, hits)
                 assert not any('Шпатен' in name for name in hits), (word, hits)
-                assert await page.locator('#items .subsection').all_text_contents() == ['Крепкий алкоголь', 'Коктейли'], (word, hits)
+                assert set(await page.locator('#items .subsection').all_text_contents()) == {default['strong']['title'], default['cocktails']['title']}, (word, hits)
             expected_bar = [row[0] for row in default['cocktails']['items']]
             expected_others = ['Молочный коктейль', 'Фрозен мохито']
             for word in ('коктейль', 'коктейля', 'коктейлей', 'коктейли', 'кокйтейли', 'коктель', 'cocktails'):
@@ -85,10 +94,33 @@ async def main():
             for query,first in aliases.items():
                 hits=await find(query)
                 assert hits and hits[0]==first,(query,hits)
+            for query in ('скотч','скотча','scotch','Scotch whisky','blended malt'):
+                assert await find(query)==['Виски Манки Шолдер'],query
             for query in ('бурбон','бурбона','bourbon'):
                 assert await find(query)==['Виски Джек Дэниэлс'],query
             for query in ('ведьмино болото','хэллоуин','Halloween','кораблестроение'):
                 assert not await find(query),query
+            if snapshot:
+                labels_source=(Path(__file__).resolve().parents[1]/'src/dish_topping_assets.py').read_text()
+                label_blocks=re.search(r'const currentMenuLabels=\{(.*?)\n  \};',labels_source,re.S)[1]
+                labels=json.loads('{'+label_blocks.rstrip().removesuffix(',')+'}')
+                checked=0
+                misses=[]
+                for _title,categories in sections:
+                    for key in categories:
+                        category=default[key]
+                        items=category.get('items') or [item for _,rows in category.get('sections',[]) for item in rows]
+                        for item in items:
+                            name=item[0]
+                            alias=labels.get(key,{}).get(name)
+                            assert alias,(key,name)
+                            for q in (name,alias):
+                                hits=await find(q)
+                                if name not in hits:
+                                    misses.append((key,name,q,hits[:5]))
+                            checked+=1
+                assert not misses,misses
+                print(f'Current menu snapshot: {checked} items checked via title and English label.')
             assert not errors, errors
             await browser.close()
     finally:

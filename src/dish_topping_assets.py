@@ -118,6 +118,12 @@ REPLACEMENTS = (
     ['манго','mango'],['цитрусовый','citrus'],['молочный','milk','milky'],
     ['вода','water'],['сок','juice'],['кола','cola','coke'],
     ['фанта','fanta'],['спрайт','sprite'],['айс','ice','iced'],
+    ['скотч','scotch','скотча','скотчем','скотчу','скотче','scotches'],
+    ['солодовый','malt'],['лагер','lager'],['пшеничный','wheat'],['вишня','cherry'],
+    ['черника','blueberry'],['смородина','currant','blackcurrant'],['груша','pear'],['лайм','lime'],
+    ['ревень','rhubarb'],['ваниль','vanilla'],['карамель','caramel'],['ананас','pineapple'],
+    ['мед','honey'],['сироп','syrup'],['содовая','soda'],['сливки','cream'],['чабрец','thyme','тимьян'],
+    ['пармезан','parmesan'],['бекон','bacon'],['сметана','sourcream'],
     ['эспрессо','espresso'],['американо','americano'],['какао','cocoa'],
     ['глинтвейн','gluhwein','gluehwein'],['раф','raf'],
     ['яйцо','яйца','яиц','egg','eggs'],['бенедикт','benedict'],['омлет','omelet','omelette'],
@@ -197,13 +203,54 @@ REPLACEMENTS = (
     const distance=menuEditDistance(term,word);
     return distance<=maxDistance?48-9*distance:0;
   }
+  // English names and product types checked against the public SunPark menu.
+  // Titles and options from the catalog remain the source of truth for display.
+  const currentMenuLabels={
+    "breakfast":{"Пышные блинчики":"fluffy pancakes","Сырники":"syrniki cottage cheese pancakes","Омлет / яичница / скрембл / пашот":"omelette fried eggs scrambled eggs poached eggs","Овсяная каша":"oatmeal porridge","Яйцо Бенедикт":"eggs benedict","Зеленая греча с яйцом пашот":"green buckwheat with poached egg","Шакшука":"shakshuka"},
+    "kids":{"Куриный супчик":"chicken soup","Макарошки с сыром":"macaroni and cheese mac and cheese","Мини-бургер":"mini burger slider","Куриная котлетка-эскимо":"chicken cutlet chicken patty","Мини-пельмени":"mini pelmeni dumplings","Куриные наггетсы":"chicken nuggets"},
+    "snacks":{"Брускетты с ростбифом":"roast beef bruschetta","Брускетты с томлёной свининой":"slow cooked pork bruschetta","Брускетты с томатами":"tomato bruschetta","Брускетты с форелью слабой соли":"lightly salted trout bruschetta","Овощные оладьи":"vegetable fritters","Хрустящие ржаные гренки":"crunchy rye croutons rye toast","Батат фри":"sweet potato fries","Тар-тар из тунца":"tuna tartare","Креветки темпура":"shrimp tempura prawn tempura","Паштет из куриной печени":"chicken liver pate","Сельдь":"herring","Винная тарелка":"wine pairing platter","Тарелка свежих овощей и зелени":"fresh vegetable and herb platter","Пирог с говяжьими щечками":"beef cheek pie"},
+    "salads":{"Овощной салат с маслом или сметаной":"vegetable salad oil sour cream","Микс-салат с крабом":"mixed crab salad","Салат с хрустящими баклажанами":"crispy eggplant salad aubergine","Микс-салат с телятиной":"veal salad","Микс-салат со свежеобжаренным тунцом":"seared tuna salad","Микс-салат с куриной печенью":"chicken liver salad"},
+    "soups":{"Грибной крем-суп капучино":"creamy mushroom soup cappuccino","Тыквенный крем-суп":"pumpkin cream soup","Борщ":"borscht beetroot soup","Уха из форели и трески":"trout cod fish soup ukha","Крабовый сливочный суп":"creamy crab soup","Бульон":"broth stock"},
+    "hot":{"Щучьи котлеты":"pike fish cakes","Татаки из тунца":"tuna tataki","Бифштекс из говядины":"beef steak","Филе миньон":"filet mignon fillet mignon","Говяжьи щёчки":"beef cheeks","Бефстроганов из телятины":"veal stroganoff","Паста с говядиной":"beef pasta","Карбонара":"carbonara","Камчатский краб":"king crab kamchatka"},
+    "grill":{"Тигровые креветки гриль":"grilled tiger prawns grilled shrimp","Стейк из форели":"trout steak","Шашлык из свиной шеи":"pork neck kebab shashlik skewers","Шашлык из куриного бедра":"chicken thigh kebab shashlik skewers","Шашлык из грудки индейки":"turkey breast kebab shashlik skewers","Дорадо":"sea bream dorado"},
+    "sides":{"Картофель фри":"french fries chips","Картофель по-деревенски":"potato wedges country style potatoes","Овощи гриль":"grilled vegetables","Зеленая греча с шампиньонами":"green buckwheat mushrooms","Картофельное пюре":"mashed potatoes","Соус на выбор":"choice of sauce","Корзинка домашнего хлеба":"homemade bread basket"},
+    "wok":{"Вок с курой и овощами":"chicken vegetable wok stir fry","Вок с телятиной и овощами":"veal vegetable wok stir fry","Вок с креветками и овощами":"shrimp prawn vegetable wok stir fry"},
+    "street_food":{"Шаверма с крабом":"crab shawarma wrap","Шаверма с курой":"chicken shawarma wrap","Шаверма с телятиной":"veal shawarma wrap","Шаверма с креветками":"shrimp prawn shawarma wrap"},
+    "desserts":{"Сырники":"syrniki cottage cheese pancakes","Чизкейк":"cheesecake","Домашнее мороженое и сорбеты":"homemade ice cream sorbet"},
+    "hot_drinks":{"Эспрессо":"espresso","Американо":"americano","Капучино":"cappuccino","Раф-кофе":"raf coffee","Капучино Гранде":"large cappuccino grande","Айс Латте":"iced latte","Латте":"latte","Кофе «Бамбл»":"bumble coffee","Флэт уайт":"flat white","Кофе «Бамбл» со свежевыжатым соком":"bumble coffee fresh juice","Какао":"cocoa hot chocolate","Чай в чайнике в ассортименте":"pot of tea assorted teas","Чай пряный с малиной":"spiced raspberry tea","Чай имбирь-облепиха":"ginger sea buckthorn tea","Чай груша-лемонграсс":"pear lemongrass tea","Глинтвейн классический":"classic mulled wine","Глинтвейн апельсиновый":"orange mulled wine","Глинтвейн малиновый":"raspberry mulled wine","Глинтвейн безалкогольный":"non alcoholic mulled wine","Топпинги":"toppings add ons extras"},
+    "cold_drinks":{"Вода Sunpark":"sunpark water","Вода Sunpark в стекле":"sunpark glass bottle water","Кола, Фанта, Спрайт":"cola fanta sprite soft drinks","Тоник Рокет":"rocket tonic water","Ред Булл":"red bull energy drink","Сок в ассортименте":"assorted juice","Свежевыжатый сок":"freshly squeezed juice","Морс":"mors berry fruit drink","Молочный коктейль":"milkshake milk shake","Айс-ти":"iced tea","Фрозен мохито":"frozen mojito","Лимонад цитрусовый":"citrus lemonade","Лимонад малина-мята":"raspberry mint lemonade","Лимонад облепиха-апельсин":"sea buckthorn orange lemonade","Лимонад драконий фрукт-манго":"dragon fruit mango lemonade"},
+    "beer":{"Амбер Вейс":"amber weiss wheat beer","Шпатен":"spaten lager helles","Аббе Брюн":"abbe brune dark ale","Бюльви Рустик п/сух":"bulevie rustic semi dry apple cider","Эль Капулько / Эль Капулько б/а":"el capulco lager non alcoholic","Аббе Крик":"abbe kriek cherry ale"},
+    "cocktails":{"Апероль Спритц":"aperol spritz","Аперитиво Спритц":"aperitivo spritz legaro","Лимончелло Спритц":"limoncello spritz","Сарти Спритц":"sarti spritz","Лонг Айленд":"long island iced tea","Тропическая маргарита":"tropical margarita","Мятный Джулеп":"mint julep","Мохито":"mojito","Негрони":"negroni","Нью-Йорк сауэр":"new york sour","Солнечный цветок":"sunflower sunny flower","Бэзил смэш":"basil smash","Дайкири черная смородина":"blackcurrant daiquiri black currant","Чилл":"chill","Кловер клаб":"clover club","Девятка":"the nine cocktail","Френч 75":"french 75","Джин-Тоник":"gin tonic gin and tonic","Джин-Арбуз":"gin watermelon","🆕 Подснежник":"snowdrop","🆕 Лимонный пирог":"lemon pie","🆕 Малина-манго физз":"raspberry mango fizz"},
+    "strong":{"Водка Царская":"czars original czar vodka tsarskaya","Водка Чайковский":"tchaikovsky vodka","Водка Шмидт Суприм":"schmidt supreme vodka","Водка Шмидт Клюква":"schmidt cranberry vodka","Виски Джек Дэниэлс":"jack daniels whiskey tennessee бурбон bourbon","Виски Манки Шолдер":"monkey shoulder scotch whisky blended malt speyside скотч шотландский виски купаж солодовый манки манкишолдер","Джин Барристер Бартендерс Эдишн":"barrister b47 bartenders edition gin","Джин Норминдия":"normindia gin","Джин Норминдия Апельсин":"normindia orange gin","Ром Вьехо де Кальдас Робле Бланко":"viejo de caldas roble blanco rum","Ром Вьехо де Кальдас 3 года":"viejo de caldas 3 years old rum","Ром Закапа 23":"zacapa 23 rum","Текила Ранчо Алегре Бланко":"rancho alegre blanco tequila","Ликер Ягермайстер":"jagermeister jaegermeister jägermeister herbal liqueur егер ягер","Коньяк Моне ВС":"monnet vs cognac","Коньяк Франсуа де Мартиньяк ВСОП":"francois de martignac vsop cognac","Домашние настойки":"homemade infusions house tinctures"},
+    "wine":{"Каза Дефра Пино Гриджио делле Венецие":"Casa Defra Pinot Grigio Delle Venezie DOC white wine","Лонгитуд Совиньон Блан":"Longitud Sauvignon Blanc white wine","Мисти Клифф Совиньон Блан":"Misty Cliff Sauvignon Blanc white wine","Праймар Виньо Верде":"Praiamar Vinho Verde white wine","Калеу Шардоне Мендоса Лос Арольдос":"Kaleu Chardonnay Mendoza Los Haroldos white wine","Санта Каролина Резерва Розе":"Santa Carolina Reserva Rose rose wine","Берккёнихь Цвайгельт Розе":"Bergkonig Zweigelt Rose rose wine","Комт де Шамбери Розовое Брют":"Comte de Chamberi Rose Sec sparkling wine","Комт де Шамбери Брют":"Comte de Chamberi Brut sparkling wine","Паттини Просекко ДОК":"Pattini Prosecco DOC sparkling wine","Гранд Кюве 1531 де Эмери Креман де Лиму":"Grande Cuvee 1531 de Aimery, Cremant de Limoux Blanc sparkling wine","Санта Каролина Резерва Карменер":"Santa Carolina Reserva Carmenere red wine","Алла Мода Негроамаро Апулия":"Alla Moda Negroamaro Puglia IGT red wine","Сан Тельмо Мальбек":"San Telmo Malbec red wine","Вьехо Марчанте Темпранильо":"Viejo Marchante Tempranillo red wine","Ла Гота Пино Нуар":"La Gota Pinot Noir red wine"},
+  };
+  const reviewedMenuLabels=new Map(Object.entries(currentMenuLabels).map(([key,items])=>[
+    key,new Map(Object.entries(items).map(([name,label])=>[menuSearchWords(name).join(' '),menuSearchWords(menuFoldLatin(label))]))
+  ]));
+  const menuCategoryLabels={
+    breakfast:'breakfast breakfasts brunch',kids:'kids children kids menu',
+    snacks:'snacks starters appetizers',salads:'salad salads',soups:'soup soups',
+    hot:'mains main dishes',grill:'grill grilled barbecue bbq',sides:'side sides side dishes',
+    wok:'wok stir fry',street_food:'street food',desserts:'dessert desserts sweets',
+    hot_drinks:'hot drinks beverages',cold_drinks:'cold drinks beverages soft drinks',
+    beer:'beer cider',cocktails:'cocktail cocktails mixed drinks',wine:'wine wines',
+    strong:'spirits hard liquor крепкий алкоголь',
+  };
+  function menuFoldLatin(text){
+    return String(text??'').replace(/\p{Script=Latin}\p{M}*/gu,part=>part.normalize('NFD').replace(/\p{M}/gu,''));
+  }
   function menuProductAliases(category,item){
     const name=menuSearchWords(item.name).join(' ');
-    // Guests also look up this Tennessee whiskey under the bourbon shelf name.
-    return category.key==='strong'&&/\bjack daniels?\b|джек д[эе]ни[эе]лс/.test(name)?['бурбон']:[];
+    return reviewedMenuLabels.get(category.key)?.get(name)||[];
+  }
+  function menuCategoryWords(category,item){
+    const title=category.title+' '+(item.section||'')+' '+(menuCategoryLabels[category.key]||'');
+    const wineTypes={белое:'white',красное:'red',розовое:'rose',игристое:'sparkling'};
+    const wineType=category.key==='wine'?wineTypes[menuSearchWords(item.section).join(' ')]:'';
+    return [...new Set(menuSearchWords(title+' '+(wineType||'')))];
   }
   function rankedMenuMatches(text) {
-    let normalized=menuSearchWords(text).join(' ');
+    let normalized=menuSearchWords(menuFoldLatin(text)).join(' ');
     for(const [phrase,value] of menuLatinPhrases)normalized=normalized.replace(phrase,'$1'+value);
     const words=[...new Set(menuSearchWords(normalized))];
     if(!words.length)return [];
@@ -231,6 +278,8 @@ REPLACEMENTS = (
       };
     });
     const ranked=[];
+    const canonical=seq=>seq.filter(w=>!menuSearchStop.has(w)).map(w=>menuAliases.get(w)||w).join(' ');
+    const exactName=canonical(terms);
     for(const entry of menuSearchIndex){
       let rank=0,misses=0;
       for(const score of scores){
@@ -245,7 +294,7 @@ REPLACEMENTS = (
         if(quality<48)misses++;
         rank+=best;
       }
-      if(rank)ranked.push({...entry,rank,misses});
+      if(rank)ranked.push({...entry,rank:rank+(canonical(entry.fields[0][0])===exactName?60:0),misses});
     }
     // Only fall back to typos if no complete non-fuzzy match can satisfy the query.
     const minimum=ranked.reduce((n,entry)=>Math.min(n,entry.misses),scores.length);
@@ -257,11 +306,12 @@ REPLACEMENTS = (
           [menuSearchWords(item.description),80,42,10],
           [menuSearchWords(category.title+' '+(item.section||'')),65,28,5],
         ]});""", r"""        menuSearchIndex.push({item,cat:category,fields:[
-          [menuSearchWords(item.name),27],
+          [menuSearchWords(menuFoldLatin(item.name)),27],
           [menuProductAliases(category,item),23],
           [menuSearchWords((item.options||[]).map(option=>option.label||'').join(' ')),18],
-          [menuSearchWords(item.description),13],
-          [menuSearchWords(category.title+' '+(item.section||'')),5],
+          [menuSearchWords(menuFoldLatin(item.description)),13],
+          [menuSearchWords((item.toppings||[]).map(topping=>topping.label||'').join(' ')),10],
+          [menuCategoryWords(category,item),5],
         ]});""", 1),
     (r"""  function applyMenu(data) {
     catalog.groups = data.groups;""", r"""  function applyMenu(data) {
@@ -463,7 +513,7 @@ REPLACEMENTS = (
     list.append(make('Без топинга',!selected.length,'',()=>toggle([])));
     for(const t of item.toppings){
       const on=toppingIds.includes(t.id), max=item.topping_limit||1;
-      list.append(make(t.label,on,'+'+money(t.amount),()=>{
+      list.append(make(t.label,on,t.amount===0?'Бесплатно':'+'+money(t.amount),()=>{
         if(on)toggle(toppingIds.filter(id=>id!==t.id));
         else if(max===1)toggle([t.id]);
         else if(toppingIds.length<max)toggle([...toppingIds,t.id]);

@@ -388,6 +388,68 @@ body.chat-open:has(#chat-view[data-chat-scope=guest]:not([hidden])) #app-shell {
 #chat-view[data-chat-scope=guest] #chat-attachment.photo-draft { gap:var(--sp-group); padding:var(--sp-detail); }
 """
 
+RESTAURANT_EVENT_CSS = """
+#picker-content .restaurant-event-card {
+  display: grid; gap: var(--sp-card); margin: var(--sp-card) 0 0;
+  padding: var(--sp-section); border: 1px solid var(--line); border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.restaurant-event-card :is(h3,p,dl) { margin: 0; }
+.restaurant-event-card h3 { font-size: 22px; line-height: 1.2; }
+.restaurant-event-card .restaurant-event-date { color: var(--green); font-weight: 650; }
+.restaurant-event-card .restaurant-event-summary { color: var(--muted); line-height: 1.5; }
+.restaurant-event-tickets { display: grid; gap: var(--sp-group); }
+.restaurant-event-tickets > div {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: var(--sp-group);
+  align-items: baseline;
+}
+.restaurant-event-tickets dd { margin: 0; font-weight: 650; white-space: nowrap; }
+.restaurant-event-card .restaurant-event-pdf {
+  display: flex; justify-content: center; align-items: center; margin: 0; text-align: center;
+}
+.restaurant-event-card .restaurant-event-contact {
+  display: flex; align-items: center; min-height: 44px; margin: 0;
+}
+"""
+
+
+def restaurant_event_preview_assets(script):
+    # This listing is informational, not a reservation or live payment flow.
+    before = '    actions.append(requests);root.append(actions);'
+    after = r"""    const events=button('','restaurant-request',()=>openPicker('Мероприятия',panel=>{
+      const card=node('article','restaurant-event-card');
+      card.setAttribute('aria-labelledby','sunpark-new-year-title');
+      const heading=node('h3','','Новый год «A la Russ»');
+      heading.id='sunpark-new-year-title';
+      card.append(heading,node('p','restaurant-event-date','31 декабря · 22:00–04:00'),
+                  node('p','restaurant-event-summary','Sunpark Grill Bar. В программе ведущий, танцы, детский аниматор, Дед Мороз, фотограф и новогоднее меню.'));
+      const tickets=node('dl','restaurant-event-tickets');
+      tickets.setAttribute('aria-label','Стоимость билетов');
+      for(const [label,amount] of [['Взрослый',17000],['Детский',9000],['Дети до 6 лет',3000]]){
+        const row=node('div','');
+        row.append(node('dt','',label),node('dd','',serviceMoney(amount)));
+        tickets.append(row);
+      }
+      const pdf='https://sunparkgb.github.io/New-Year-/New2027%20%282%29.pdf';
+      const link=serviceLink('Афиша и меню (PDF)',pdf,'primary-button restaurant-event-pdf');
+      link.target='_blank';link.rel='noopener noreferrer';
+      link.addEventListener('click',event=>{
+        if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||typeof tg?.openLink!=='function')return;
+        try{tg.openLink(pdf);event.preventDefault();}catch(_){}
+      });
+      const contact=serviceLink('Подробности: +7 911 714-40-12','tel:+79117144012','location-link restaurant-event-contact');
+      card.append(tickets,link,contact);
+      panel.append(card);
+    }));
+    events.id='restaurant-events';
+    events.setAttribute('aria-haspopup','dialog');
+    events.append(icon('calendar-blank'),node('span','','Мероприятия'));
+    requests.append(events);
+    actions.append(requests);root.append(actions);"""
+    if script.count(before) != 1:
+        raise ValueError('Restaurant event patch anchor changed')
+    return script.replace(before, after, 1)
+
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'
 CLAUDE_FONT = base64.b64decode(APP_REDESIGN_FONT_B64)
@@ -398,7 +460,7 @@ LEAF_PATH = '/app-claude/leaf.webp'
 SHARED_SCRIPT_PATH = '/app/app.js'
 SCRIPT_PATH = '/app-claude/dish-app.js'
 DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
-CLAUDE_SCRIPT = telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT))
+CLAUDE_SCRIPT = restaurant_event_preview_assets(telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT)))
 VERSIONED_ASSETS = {
     FONT_PATH: asset_version(CLAUDE_FONT),
     LOGO_PATH: asset_version(APP_ICONS['brand-wordmark']),
@@ -411,7 +473,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',
