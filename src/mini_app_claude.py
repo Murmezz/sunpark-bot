@@ -711,7 +711,7 @@ def wave_catalog_preview(script):
 def restaurant_hall_preview(script):
     updates = (
         ("    if(service?.id!=='hotel')return service;",
-         "    if(service?.id==='restaurant')return {...service,photos:" + json.dumps(MAIN_HALL_PHOTOS) + "};\n"
+         "    if(service?.id==='restaurant')return {...service,photos:" + json.dumps([MAIN_HALL_PHOTOS[2], *MAIN_HALL_PHOTOS[:2]]) + "};\n"
          "    if(service?.id!=='hotel')return service;"),
         ("[...(catalog.services?.items||[])].sort(",
          "[...(catalog.services?.items||[])].map(previewServiceContact).sort("),
@@ -727,6 +727,56 @@ def restaurant_hall_preview(script):
     return script
 
 
+SERVICE_GALLERY_CSS = """
+.service-photos { touch-action: pan-x pan-y pinch-zoom; overscroll-behavior-x: contain; }
+.service-photos .service-photo { scroll-snap-stop: always; }
+.service-photos .service-photo img { user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+"""
+
+
+def swipeable_service_galleries(script):
+    # Reuse the same native scroll-snap gallery in information and booking views.
+    start = "  const gallery=node('div','service-gallery'),track=node('div','service-photos');"
+    end = "if(id==='hotel')root.append(node('p','gallery-caption','Интерьеры отеля'));"
+    booking_start = 'function cPhoto(root,service){'
+    booking_end = '\nfunction cSaveDraft()'
+    for anchor in (start, end, booking_start, booking_end):
+        if script.count(anchor) != 1:
+            raise ValueError(f'Service gallery patch anchor changed: {anchor}')
+    first, last = script.index(start), script.index(end)
+    body = script[first:last]
+    body = body.replace(
+        "    slide.prepend(serviceImage(service.photos[index],alt));",
+        "    const image=serviceImage(service.photos[index],alt);image.draggable=false;slide.prepend(image);",
+    ).replace(
+        "  if (refinedDesign) loadPhoto(0);",
+        "  if (refinedDesign){loadPhoto(0);loadPhoto(1);}",
+    ).replace(
+        "    const index=photoIndex+delta;",
+        "    const index=Math.max(0,Math.min(slides.length-1,photoIndex+delta));",
+    ).replace(
+        "    counter.textContent=",
+        "    loadPhoto(photoIndex-1);loadPhoto(photoIndex+1);\n    counter.textContent=",
+    ).replace(
+        "  controls.append(previous,counter,next);gallery.append(track,controls);root.append(gallery);",
+        """  track.tabIndex=0;
+  track.setAttribute('role','region');
+  track.addEventListener('keydown',event=>{
+    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+    event.preventDefault();move(event.key==='ArrowRight'?1:-1);
+  });
+  gallery.append(track);
+  if(slides.length>1){controls.append(previous,counter,next);gallery.append(controls);}
+  root.append(gallery);
+""",
+    )
+    script = script[:first] + '  cPhoto(root,service);' + script[last:]
+    first, last = script.index(booking_start), script.index(booking_end)
+    return script[:first] + (booking_start +
+        "\n  if(!service?.photos?.length)return;\n  const id=service.id;\n" + body + "}"
+    ) + script[last:]
+
+
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'
 CLAUDE_FONT = base64.b64decode(APP_REDESIGN_FONT_B64)
@@ -739,7 +789,7 @@ SCRIPT_PATH = '/app-claude/dish-app.js'
 DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
 CLAUDE_SCRIPT = restaurant_event_preview_assets(telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT)))
 CLAUDE_SCRIPT = wave_catalog_preview(CLAUDE_SCRIPT)
-CLAUDE_SCRIPT = restaurant_hall_preview(CLAUDE_SCRIPT)
+CLAUDE_SCRIPT = swipeable_service_galleries(restaurant_hall_preview(CLAUDE_SCRIPT))
 
 CART_DEMO_QR_CSS = """
 #picker-content .cart-demo-qr-frame {
@@ -804,7 +854,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS + WAVE_CATALOG_CSS + CART_DEMO_QR_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS + WAVE_CATALOG_CSS + CART_DEMO_QR_CSS + SERVICE_GALLERY_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',
