@@ -1,4 +1,4 @@
-"""The home event banner opens every poster panel inside the guest development Mini App."""
+"""The event shows the complete cover and paginates inside the guest Mini App."""
 import asyncio
 import os
 import threading
@@ -33,7 +33,8 @@ async def main():
                 main = page.get_by_role('button', name='Мероприятия: Новый год «A la Russ»', exact=True)
                 await main.wait_for()
                 await main.scroll_into_view_if_needed()
-                await page.wait_for_function("()=>document.querySelector('#home-events img')?.naturalWidth===620")
+                await page.wait_for_function("()=>document.querySelector('#home-events canvas')?.hidden===false")
+                assert await main.locator('canvas').evaluate("e=>e.width===800 && e.height===1132 && getComputedStyle(e).objectFit==='contain'")
                 assert await main.evaluate("""e=>{
                     const r=e.getBoundingClientRect(), grid=document.querySelector('#home-services');
                     const serviceCards=[...grid.querySelectorAll('[data-service]')];
@@ -54,21 +55,41 @@ async def main():
                 assert await panel.evaluate('e=>e.scrollWidth<=e.clientWidth')
                 await panel.get_by_role('button', name='Смотреть афишу и меню').tap()
                 poster=page.get_by_role('dialog', name='Афиша и меню')
-                scroll=poster.get_by_role('region',name='Афиша и меню, прокрутка')
-                imgs=poster.locator('img')
-                assert await imgs.count()==5
-                for i in range(5):
-                    await imgs.nth(i).evaluate("e=>e.scrollIntoView({block:'center'})")
+                stage=poster.locator('.event-poster-page')
+                canvas=stage.locator('canvas')
+                prev=poster.get_by_role('button',name='← Назад', exact=True)
+                next_page=poster.get_by_role('button',name='Дальше →',exact=True)
+                assert not await poster.get_by_role('button',name='Увеличить').count()
+                assert await prev.is_disabled()
+                assert await stage.evaluate("e=>e.scrollWidth===e.clientWidth")
+                # A trusted Chromium touch gesture, not a synthetic click.
+                await stage.scroll_into_view_if_needed()
+                rect=await stage.bounding_box()
+                cdp=await page.context.new_cdp_session(page)
+                x=rect['x']+rect['width']*.75
+                y=rect['y']+rect['height']*.5
+                await cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+                await cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x-105,'y':y}]})
+                await cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                await poster.get_by_text('2 / 6', exact=True).wait_for()
+                await stage.focus()
+                await page.keyboard.press("ArrowLeft")
+                await poster.get_by_text("1 / 6", exact=True).wait_for()
+                for i,height in enumerate([1132,1121,1136,933,1353,1118],1):
+                    await poster.get_by_text(f'{i} / 6',exact=True).wait_for()
                     await page.wait_for_function(
-                        "i=>{const el=document.querySelectorAll('.event-poster-strip img')[i];return el.complete&&el.naturalWidth===800&&new URL(el.src).origin===location.origin}",arg=i)
-                assert await scroll.evaluate("e=>e.scrollTop>0 && e.scrollHeight>e.clientHeight")
-                await poster.get_by_role('button',name='Увеличить').tap()
-                assert await scroll.evaluate('e=>e.scrollWidth>e.clientWidth')
-                await poster.get_by_role('button',name='Уместить').tap()
-                assert await scroll.evaluate('e=>e.scrollWidth===e.clientWidth')
-                await scroll.evaluate('e=>e.scrollTop=0')
-                if width==320:
-                    await page.screenshot(path='/tmp/sunpark-event-poster.png')
+                        "h=>{const s=document.querySelector('.event-poster-page');return s.getAttribute('aria-busy')==='false'&&s.firstElementChild.height===h}",arg=height)
+                    assert await canvas.evaluate("e=>e.width===800 && e.getContext('2d').getImageData(400,0,1,1).data[3]===255")
+                    if i==4 and width==320:
+                        await page.screenshot(path='/tmp/sunpark-pages/menu.png')
+                    if i<6:
+                        await next_page.tap()
+                assert await next_page.is_disabled()
+                await stage.focus()
+                await page.keyboard.press('ArrowLeft')
+                await poster.get_by_text('5 / 6',exact=True).wait_for()
+                await prev.tap()
+                await poster.get_by_text("4 / 6", exact=True).wait_for()
                 assert not downloads
                 assert len(page.context.pages)==1 and await page.evaluate('window.__links.length===0')
                 await poster.get_by_role('button',name='К мероприятию').tap()
