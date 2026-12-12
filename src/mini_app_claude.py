@@ -604,6 +604,109 @@ def restaurant_event_preview_assets(script):
         script = script.replace(original, replacement, 1)
     return script
 
+WAVE_CATALOG_CSS = """
+.wave-catalog { display:grid; gap:8px; margin:0 0 var(--sp-section); }
+.wave-catalog > h2 { margin:0 0 4px; }
+.wave-group { border:1px solid var(--line); border-radius:16px; background:var(--surface); }
+.wave-group summary, .wave-rate summary { list-style:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.wave-group summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:12px; }
+.wave-group summary::-webkit-details-marker, .wave-rate summary::-webkit-details-marker { display:none; }
+.wave-group > summary {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  min-height:58px; padding:10px 12px; box-sizing:border-box;
+}
+.wave-group-title { display:grid; gap:3px; }
+.wave-group-title strong { font-size:16px; line-height:1.2; }
+.wave-group-title small { font-size:13px; color:var(--muted); line-height:1.3; }
+.wave-group summary > .icon, .wave-rate summary > .icon { width:16px; height:16px; flex:none; transform:rotate(90deg); }
+.wave-group[open] > summary > .icon, .wave-rate[open] > summary > .icon { transform:rotate(270deg); }
+.wave-group-content { display:grid; gap:6px; padding:0 12px 12px; }
+.wave-group-content > p, .wave-rate p { margin:0; color:var(--muted); font-size:14px; line-height:1.5; }
+.wave-rate { border-top:1px solid var(--line); }
+.wave-rate summary {
+  display:grid; grid-template-columns:minmax(0,1fr) max-content 16px; gap:6px;
+  align-items:center; min-height:48px; font-size:14px; padding:4px 0;
+}
+.wave-rate-price { display:grid; text-align:right; line-height:1.2; }
+.wave-rate-price small { font-size:11px; color:var(--muted); }
+.wave-rate p { padding-bottom:8px; }
+.wave-catalog .wave-booking { margin:2px 0 4px; }
+.wave-catalog .wave-source { display:inline-flex; min-height:40px; align-items:center; }
+"""
+
+
+def wave_catalog_preview(script):
+    methods = r'''  const waveGroups=[
+    {title:'Групповое катание', teaser:'3–8 человек · 30 или 60 минут',
+      copy:['Цена указана за участника. В неё входят вводный инструктаж и аренда бодиборда или флоуборда.',
+        'Стандартная группа катается час. Если набралось только 3–4 человека, сеанс сокращается до получаса. Администратор может добавить участников до восьми; при аренде всей волны это правило не действует.',
+        'Детям младше 14 лет, пенсионерам и людям с инвалидностью предоставляют скидку 20% на катание при предъявлении документов.'],
+      rates:[
+        ['3–4 человека · 30 мин',2200,'за человека','Получасовой сеанс для небольшого состава; цена за участника не меняется.'],
+        ['5–8 человек · 60 мин',2200,'за человека','Часовой сеанс для стандартной группы.']]},
+    {title:'Индивидуальное катание',teaser:'1–2 человека · 15 или 30 минут',
+      copy:['Вводный инструктаж и доска уже в цене. Если нужно отдельное сопровождение тренера, посмотрите раздел «Инструктор».'],
+      rates:[['1 человек · 15 мин',2650,'за сеанс','Индивидуальный 15-минутный сеанс для одного участника.'],
+        ['1–2 человека · 30 мин',5300,'за сеанс','Полчаса индивидуального катания для одного или двоих.']]},
+    {title:'Пакет «Начинающий сёрфер»',teaser:'1–2 человека · тренер и экипировка',
+      copy:['Подходит для первого занятия: индивидуальное катание с тренером, прокат снаряжения включён.'],
+      rates:[['Индивидуальный сеанс · 30 мин',6900,'за пакет','Пакет рассчитан на одного или двух человек.']]},
+    {title:'Аренда всей волны',teaser:'До 20 человек · 1 час',
+      copy:['На время аренды волна только для вашей компании. Посторонних участников не добавляют.'],
+      rates:[['Закрытый сеанс · 60 мин',25000,'за группу','В стоимость входят два инструктора. Максимум 20 участников.']]},
+    {title:'Инструктор',teaser:'Дополнительно к катанию',
+      copy:['Это отдельная услуга тренера. Стоимость катания смотрите в соответствующем разделе.'],
+      rates:[['1 человек · 15 мин',800,'за занятие','Короткое занятие с тренером для одного участника.'],
+        ['1–2 человека · 30 мин',1600,'за занятие','Полчаса работы с тренером для одного или двух участников.'],
+        ['1–3 человека · 45 мин',2400,'за занятие','Занятие на 45 минут для группы до трёх человек.'],
+        ['1–4 человека · 60 мин',3200,'за занятие','Час с тренером для группы до четырёх человек.'],
+        ['5–8 человек · 60 мин',650,'за человека','Для группы от пяти до восьми человек цена считается на каждого.']]},
+    {title:'Абонемент',teaser:'10 индивидуальных сетов',
+      copy:['Абонемент именной, действует один год. Для детей младше 14 лет, пенсионеров и людей с инвалидностью предусмотрена скидка 10%.'],
+      rates:[['Индивидуальное катание · 10 сетов',23200,'за абонемент','Один абонемент на десять индивидуальных сетов.']]},
+    {title:'Перед посещением',teaser:'Запись, что взять и правила',
+      copy:['Лучше записаться заранее. Новые группы стартуют каждые полчаса или час. Приезжайте минимум за 30 минут.',
+        'Возьмите купальник или плавки и полотенце. Полотенце можно арендовать у администратора. Есть раздевалки и шкафчики. Залог за ключ — 200 ₽, при потере ключа его не возвращают.',
+        'По правилам комплекса дети катаются с 6 лет в сопровождении взрослого. Максимальный вес участника — 120 кг. Перед катанием нужно принять душ и заполнить расписку. Для ограничений по здоровью и других условий смотрите полные правила.'],
+      rules:true}
+  ];
+  function renderWaveCatalog(root){
+    const area=node('section','wave-catalog');area.setAttribute('aria-labelledby','wave-catalog-title');
+    const heading=node('h2','','Форматы и цены');heading.id='wave-catalog-title';area.append(heading);
+    if(catalog.booking_features?.ready)
+      area.append(button('Выбрать время','primary-button wave-booking',()=>openConcept('landing',{service:'wave'},true)));
+    for(const entry of waveGroups){
+      const group=node('details','wave-group'),head=node('summary'),label=node('span','wave-group-title');
+      label.append(node('strong','',entry.title),node('small','',entry.teaser));
+      head.append(label,icon('caret-right'));
+      const content=node('div','wave-group-content');
+      for(const [name,amount,unit,detail] of entry.rates||[]){
+        const row=node('details','wave-rate'),label=node('summary'),price=node('span','wave-rate-price');
+        price.append(node('strong','',serviceMoney(amount)),node('small','',unit));
+        label.append(node('span','',name),price,icon('caret-right'));
+        row.append(label,node('p','',detail));content.append(row);
+      }
+      for(const line of entry.copy)content.append(node('p','',line));
+      if(entry.rules)content.append(serviceLink('Полные правила SunPark','https://sunparkspb.ru/waverules/','location-link wave-source'));
+      group.append(head,content);area.append(group);
+    }
+    area.append(serviceLink('Прайс на сайте SunPark','https://sunparkspb.ru/surfprice/','location-link wave-source'));
+    root.append(area);
+  }
+
+'''
+    anchors = (
+        ('  function renderHomeEvent(){', methods + '  function renderHomeEvent(){'),
+        ("if(id!=='restaurant'&&catalog.booking_features?.ready)", "if(id!=='wave'&&id!=='restaurant'&&catalog.booking_features?.ready)"),
+        ('if(service.groups.length){', "if(id==='wave')renderWaveCatalog(root);\n  else if(service.groups.length){"),
+    )
+    for original, replacement in anchors:
+        if script.count(original) != 1:
+            raise ValueError(f'Wave catalog patch anchor changed: {original}')
+        script = script.replace(original, replacement, 1)
+    return script
+
+
 BOOTSTRAP_HASH = base64.b64encode(hashlib.sha256(APP_EARLY_BOOTSTRAP.encode()).digest()).decode()
 FONT_PATH = '/app-claude/golos.woff2'
 CLAUDE_FONT = base64.b64decode(APP_REDESIGN_FONT_B64)
@@ -615,6 +718,7 @@ SHARED_SCRIPT_PATH = '/app/app.js'
 SCRIPT_PATH = '/app-claude/dish-app.js'
 DISH_HTML, CLAUDE_SCRIPT = topping_preview_assets(*dish_preview_assets(APP_HTML, APP_JS))
 CLAUDE_SCRIPT = restaurant_event_preview_assets(telegram_chat_assets(guest_chat_preview_assets(CLAUDE_SCRIPT)))
+CLAUDE_SCRIPT = wave_catalog_preview(CLAUDE_SCRIPT)
 VERSIONED_ASSETS = {
     FONT_PATH: asset_version(CLAUDE_FONT),
     LOGO_PATH: asset_version(APP_ICONS['brand-wordmark']),
@@ -628,7 +732,7 @@ def cache_url(path):
     return f'{path}?v={VERSIONED_ASSETS[path]}'
 
 CLAUDE_EXTRA_CSS = APP_REDESIGN_CSS.replace(FONT_PATH, cache_url(FONT_PATH))
-CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
+CLAUDE_STYLE = (APP_CSS[APP_LEGACY_FONT_CSS_LENGTH:] + "\n" + CLAUDE_EXTRA_CSS + '\n' + DISH_CSS + TOPPING_CSS + GUEST_CHAT_STYLE + TELEGRAM_CHAT_STYLE + SPACING_STYLE + RESTAURANT_EVENT_CSS + WAVE_CATALOG_CSS).replace(LOGO_PATH, cache_url(LOGO_PATH))
 VERSIONED_ASSETS[STYLE_PATH] = asset_version(CLAUDE_STYLE)
 CLAUDE_HTML = re.sub(
     r'src="data:image/webp;base64,[^"]+"',
