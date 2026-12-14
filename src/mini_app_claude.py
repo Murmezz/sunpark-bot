@@ -414,7 +414,7 @@ RESTAURANT_EVENT_CSS = """
   display: flex; align-items: center; min-height: 44px; margin: 0;
 }
 .home-event-action {
-  display:block; box-sizing:border-box; width:100%; margin:0 0 var(--sp-section); padding:0;
+  display:block; box-sizing:border-box; width:92%; margin:0 auto var(--sp-section); padding:0;
   overflow:hidden; border:1px solid #bd827d; border-radius:18px;
   background:#f5ece1; color:#721a20; text-align:left; cursor:pointer;
   -webkit-tap-highlight-color:transparent; transition:transform .15s ease;
@@ -475,7 +475,7 @@ def restaurant_event_preview_assets(script):
     const caption=node('span','home-event-caption');
     caption.append(node('span','','31 декабря · Афиша и меню'),icon('caret-right'));
     main.append(cover,fallback,caption);
-    drawEventPage(cover,0).then(()=>{cover.hidden=false;fallback.hidden=true;}).catch(()=>{});
+    drawEventImage(cover,eventHomeCover).then(()=>{cover.hidden=false;fallback.hidden=true;}).catch(()=>{});
     $('home-services').closest('.home-services').after(main);
   }
   function openRestaurantEvents(){
@@ -502,7 +502,8 @@ def restaurant_event_preview_assets(script):
   }
   // Keep the cover, program, ticket details, and both menu pages.
   // The final hotel promotion in the source PDF is not shown in the viewer.
-  const eventPageBounds=[0,1132,2253,3389,4322,5675];
+  const eventHomeCover=__SUNPARK_EVENT_HOME_COVER__;
+  const eventPages=__SUNPARK_EVENT_PAGES__;
   const eventPageNames=['Обложка','Приглашение и программа','Дресс-код и билеты',
     'Меню: салаты, закуски и выпечка','Меню: горячее, десерт и напитки'];
   const eventPanelCache=new Map();
@@ -517,23 +518,12 @@ def restaurant_event_preview_assets(script):
     }
     return eventPanelCache.get(url);
   }
-  async function drawEventPage(canvas,index,shouldDraw=()=>true){
-    const from=eventPageBounds[index],to=eventPageBounds[index+1];
-    let running=0;
-    const slices=[];
-    for(const [url,width,height] of __SUNPARK_EVENT_POSTER__){
-      const start=Math.max(from,running),end=Math.min(to,running+height);
-      if(start<end){
-        const sourceY=start-running;
-        slices.push(loadEventPanel(url).then(img=>[img,sourceY,start-from,end-start,width]));
-      }
-      running+=height;
-    }
-    const panels=await Promise.all(slices);
+  async function drawEventImage(canvas,[url,width,height],shouldDraw=()=>true){
+    const img=await loadEventPanel(url);
     if(!shouldDraw())return;
-    canvas.width=800;canvas.height=to-from;
-    const ctx=canvas.getContext('2d');
-    for(const [img,sourceY,destY,rows,width] of panels)ctx.drawImage(img,0,sourceY,width,rows,0,destY,800,rows);
+    if(img.naturalWidth!==width||img.naturalHeight!==height)throw new Error('Poster dimensions changed');
+    canvas.width=width;canvas.height=height;
+    canvas.getContext('2d').drawImage(img,0,0);
   }
   function openEventPoster(){
     openPicker('Афиша и меню',panel=>{
@@ -557,7 +547,7 @@ def restaurant_event_preview_assets(script):
         prev.disabled=index===0;next.disabled=index===eventPageNames.length-1;
         canvas.setAttribute('aria-label',eventPageNames[index]);stage.setAttribute('aria-busy','true');
         status.textContent='Загрузка…';
-        drawEventPage(canvas,index,()=>token===revision).then(()=>{
+        drawEventImage(canvas,eventPages[index],()=>token===revision).then(()=>{
           if(token!==revision)return;
           status.textContent='';stage.setAttribute('aria-busy','false');
         }).catch(()=>{
@@ -587,9 +577,13 @@ def restaurant_event_preview_assets(script):
   }
 
 """
-    pages = [[f'{url}?v={sha}', width, height]
-             for url, (width, height, sha, _encoded) in EVENT_POSTER_FILES.items()]
-    after = methods.replace('__SUNPARK_EVENT_POSTER__', json.dumps(pages)) + before + 'renderHomeEvent();'
+    images = {url: [f'{url}?v={sha}', width, height]
+              for url, (width, height, sha, _encoded) in EVENT_POSTER_FILES.items()}
+    cover = images['/app-claude/event-2027-cover.webp']
+    pages = [images[f'/app-claude/event-2027-page-{index}.webp'] for index in range(1, 6)]
+    after = (methods.replace('__SUNPARK_EVENT_HOME_COVER__', json.dumps(cover))
+                    .replace('__SUNPARK_EVENT_PAGES__', json.dumps(pages))
+             + before + 'renderHomeEvent();')
     if script.count(before) != 1:
         raise ValueError('Home event patch anchor changed')
     script = script.replace(before, after, 1)

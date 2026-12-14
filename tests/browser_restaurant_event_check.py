@@ -38,10 +38,13 @@ async def main():
                 assert await main.evaluate("""e=>{
                     const r=e.getBoundingClientRect(), grid=document.querySelector('#home-services');
                     const serviceCards=[...grid.querySelectorAll('[data-service]')];
-                    const shell=document.querySelector('#app-shell').getBoundingClientRect();
+                    const serviceSection=grid.closest('.home-services').getBoundingClientRect();
+                    const caption=e.querySelector('.home-event-caption').getBoundingClientRect();
                     return serviceCards.length===4 && serviceCards.every(c=>c.getBoundingClientRect().bottom<=r.top)
                         && e.previousElementSibling===grid.closest('.home-services')
-                        && r.height>=170 && r.width>=shell.width-40;
+                        && Math.abs(r.width/serviceSection.width-.92)<.02
+                        && Math.abs((r.left+r.right-serviceSection.left-serviceSection.right)/2)<1
+                        && caption.height>=44;
                 }""")
                 if width==320:
                     await page.screenshot(path='/tmp/sunpark-edges-home.png')
@@ -76,10 +79,11 @@ async def main():
                 await stage.focus()
                 await page.keyboard.press("ArrowLeft")
                 await poster.get_by_text("1 / 5", exact=True).wait_for()
-                for i,height in enumerate([1132,1121,1136,933,1353],1):
+                rendered_sizes = []
+                for i in range(1,6):
                     await poster.get_by_text(f'{i} / 5',exact=True).wait_for()
                     await page.wait_for_function(
-                        "h=>{const s=document.querySelector('.event-poster-page');return s.getAttribute('aria-busy')==='false'&&s.firstElementChild.height===h}",arg=height)
+                        "h=>{const s=document.querySelector('.event-poster-page');return s.getAttribute('aria-busy')==='false'&&s.firstElementChild.height===h}",arg=1353)
                     assert await canvas.evaluate("e=>e.width===800 && e.getContext('2d').getImageData(400,0,1,1).data[3]===255")
                     assert await stage.evaluate("""s=>{
                         const r=s.getBoundingClientRect(), c=s.firstElementChild, img=c.getBoundingClientRect();
@@ -87,10 +91,12 @@ async def main():
                           && Math.abs(img.height-r.height)<1
                           && Math.abs(img.width/img.height-c.width/c.height)<0.012;
                     }""")
+                    rendered_sizes.append(await canvas.evaluate('e=>[e.clientWidth,e.clientHeight]'))
                     if i==4 and width==320:
                         await page.screenshot(path='/tmp/sunpark-edges-menu.png')
                     if i<5:
                         await next_page.tap()
+                assert len({tuple(size) for size in rendered_sizes})==1, rendered_sizes
                 assert await next_page.is_disabled()
                 assert await canvas.get_attribute('aria-label')=='Меню: горячее, десерт и напитки'
                 await stage.focus()
