@@ -94,6 +94,30 @@ async def main():
                     rendered_sizes.append(await canvas.evaluate('e=>[e.clientWidth,e.clientHeight]'))
                     if i==4 and width==320:
                         await page.screenshot(path='/tmp/sunpark-edges-menu.png')
+                    if i==5:
+                        assert await canvas.evaluate("""async e=>{
+                            const w=e.width,h=e.height;
+                            const original=new Image();
+                            original.src=performance.getEntriesByType('resource').find(
+                                x=>x.name.includes('/app-claude/event-2027-page-5.webp?')).name;
+                            await original.decode();
+                            const reference=document.createElement('canvas');
+                            reference.width=w;reference.height=h;
+                            const ref=reference.getContext('2d',{willReadFrequently:true});
+                            ref.drawImage(original,0,0);
+                            const before=ref.getImageData(0,0,w,h).data;
+                            const after=e.getContext('2d').getImageData(0,0,w,h).data;
+                            let left=0,right=0;
+                            for(let i=0;i<after.length;i+=4){
+                                if(before[i]===after[i]&&before[i+1]===after[i+1]&&before[i+2]===after[i+2]) continue;
+                                const x=i/4%w,y=Math.floor(i/4/w);
+                                if(y>=112 || (x>=112&&x<w-112)) return false;
+                                if(after[i]-Math.max(after[i+1],after[i+2])>45){if(x<w/2)left++;else right++;}
+                            }
+                            return left>500&&right>500;
+                        }""")
+                        if width==390:
+                            await canvas.screenshot(path='/tmp/sunpark-corners-page5.png')
                     if i<5:
                         await next_page.tap()
                 assert len({tuple(size) for size in rendered_sizes})==1, rendered_sizes

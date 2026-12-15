@@ -518,12 +518,40 @@ def restaurant_event_preview_assets(script):
     }
     return eventPanelCache.get(url);
   }
-  async function drawEventImage(canvas,[url,width,height],shouldDraw=()=>true){
+  let menuCornerInk;
+  function completeMenuCorners(ctx,img,width){
+    // Reuse the printed lower ornament, rotated into the two blank top corners.
+    // Isolate the red ink so the original paper texture and text remain intact.
+    if(!menuCornerInk){
+      const size=196;
+      menuCornerInk=node('canvas');menuCornerInk.width=size;menuCornerInk.height=size;
+      const ink=menuCornerInk.getContext('2d',{willReadFrequently:true});
+      ink.drawImage(img,4,1122,size,size,0,0,size,size);
+      const pixels=ink.getImageData(0,0,size,size), data=pixels.data;
+      for(let i=0;i<data.length;i+=4){
+        const chroma=data[i]-Math.max(data[i+1],data[i+2]);
+        data[i]=174;data[i+1]=29;data[i+2]=49;
+        data[i+3]=Math.max(0,Math.min(255,(chroma-26)*2.9));
+      }
+      ink.putImageData(pixels,0,0);
+    }
+    const inset=12,size=100;
+    for(const mirror of [false,true]){
+      ctx.save();
+      ctx.translate(mirror?width-inset:inset,inset+size);
+      ctx.scale(mirror?-1:1,-1);
+      ctx.drawImage(menuCornerInk,0,0,size,size);
+      ctx.restore();
+    }
+  }
+  async function drawEventImage(canvas,[url,width,height],shouldDraw=()=>true,completeCorners=false){
     const img=await loadEventPanel(url);
     if(!shouldDraw())return;
     if(img.naturalWidth!==width||img.naturalHeight!==height)throw new Error('Poster dimensions changed');
     canvas.width=width;canvas.height=height;
-    canvas.getContext('2d').drawImage(img,0,0);
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(img,0,0);
+    if(completeCorners)completeMenuCorners(ctx,img,width);
   }
   function openEventPoster(){
     openPicker('Афиша и меню',panel=>{
@@ -547,7 +575,7 @@ def restaurant_event_preview_assets(script):
         prev.disabled=index===0;next.disabled=index===eventPageNames.length-1;
         canvas.setAttribute('aria-label',eventPageNames[index]);stage.setAttribute('aria-busy','true');
         status.textContent='Загрузка…';
-        drawEventImage(canvas,eventPages[index],()=>token===revision).then(()=>{
+        drawEventImage(canvas,eventPages[index],()=>token===revision,index===4).then(()=>{
           if(token!==revision)return;
           status.textContent='';stage.setAttribute('aria-busy','false');
         }).catch(()=>{
